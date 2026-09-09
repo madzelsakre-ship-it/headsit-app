@@ -35,7 +35,9 @@ function Modal({ produit, onClose, onSave }) {
 
   const applyVoiceText = (text) => {
     const cleaned = text.toLowerCase().replace(/[^a-zà-ÿ0-9\s]/g, ' ')
-    const numbers = [...clean.matchAll(/\d+/g)].map(match => Number(match[0]))
+    const numbers = [...cleaned.matchAll(/\d+/g)].map((match) =>
+      Number(match[0]),
+    );
     const name = cleaned.replace(/\d+/g, '').replace(/\b(avec|et|prix|stock|quantite)\b/g, '').trim()
 
     setForm(prev => ({
