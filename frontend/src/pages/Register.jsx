@@ -3,6 +3,50 @@ import { useNavigate, Link } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import AuthLayout from '../components/AuthLayout' // Supposons que vous créez ce composant
 
+function RegisterField({ label, name, type = 'text', placeholder, value, onChange }) {
+  return (
+    <div style={{ marginBottom: 14 }}>
+      <label
+        style={{
+          fontSize: 13,
+          fontWeight: 600,
+          display: 'block',
+          marginBottom: 6,
+          color: '#23312a',
+        }}
+      >
+        {label}
+      </label>
+      <input
+        name={name}
+        type={type}
+        value={value}
+        onChange={onChange}
+        placeholder={placeholder}
+        required
+        autoComplete={
+          name === 'email'
+            ? 'email'
+            : name === 'mot_de_passe'
+              ? 'new-password'
+              : 'off'
+        }
+        style={{
+          width: '100%',
+          padding: '11px 12px',
+          borderRadius: 10,
+          border: '1px solid var(--border)',
+          fontSize: 14,
+          background: '#f9fbfa',
+          color: 'var(--text)',
+          outline: 'none',
+          boxShadow: 'inset 0 1px 1px rgba(0,0,0,0.02)',
+        }}
+      />
+    </div>
+  )
+}
+
 export default function Register() {
   const { register } = useAuth()
   const navigate = useNavigate()
@@ -18,47 +62,6 @@ export default function Register() {
     finally { setLoading(false) }
   }
 
-  const Field = ({ label, name, type = "text", placeholder }) => (
-    <div style={{ marginBottom: 14 }}>
-      <label
-        style={{
-          fontSize: 13,
-          fontWeight: 600,
-          display: "block",
-          marginBottom: 6,
-          color: "#23312a",
-        }}
-      >
-        {label}
-      </label>
-      <input
-        type={type}
-        value={form[name]}
-        onChange={updateField(name)}
-        placeholder={placeholder}
-        required
-        autoComplete={
-          name === "email"
-            ? "email"
-            : name === "mot_de_passe"
-              ? "new-password"
-              : "off"
-        }
-        style={{
-          width: "100%",
-          padding: "11px 12px",
-          borderRadius: 10,
-          border: "1px solid var(--border)",
-          fontSize: 14,
-          background: "#f9fbfa",
-          color: "var(--text)",
-          outline: "none",
-          boxShadow: "inset 0 1px 1px rgba(0,0,0,0.02)",
-        }}
-      />
-    </div>
-  );
-
   return (
     <AuthLayout
       title="Créer un compte"
@@ -66,23 +69,29 @@ export default function Register() {
       error={error}
       onSubmit={handleSubmit}
     >
-      <Field label="Nom complet" name="nom" placeholder="Amina Koné" />
-      <Field
+      <RegisterField label="Nom complet" name="nom" placeholder="Amina Koné" value={form.nom} onChange={updateField('nom')} />
+      <RegisterField
         label="Email"
         name="email"
         type="email"
         placeholder="vous@exemple.com"
+        value={form.email}
+        onChange={updateField('email')}
       />
-      <Field
+      <RegisterField
         label="Mot de passe"
         name="mot_de_passe"
         type="password"
         placeholder="Minimum 8 caractères"
+        value={form.mot_de_passe}
+        onChange={updateField('mot_de_passe')}
       />
-      <Field
+      <RegisterField
         label="Nom de votre boutique"
         name="nom_boutique"
         placeholder="Boutique Amina Mode"
+        value={form.nom_boutique}
+        onChange={updateField('nom_boutique')}
       />
       <button
         type="submit"
