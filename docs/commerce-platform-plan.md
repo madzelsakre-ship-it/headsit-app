@@ -25,16 +25,16 @@ Toutes les tables métier ont RLS activée et aucune politique `anon` n'est ajou
 
 `create_order` décrémente le stock, crée les lignes et enregistre les mouvements dans la même transaction. La clé de requête rend les tentatives répétées idempotentes. `adjust_stock` refuse les quantités négatives et consigne chaque ajustement. L'expédition et la réception d'un lot mettent à jour le stock correspondant et son journal de mouvements.
 
-## Phases restantes
+## État d'avancement après Phase 2
 
-1. **Phase 1 — socle données/sécurité :** migration écrite ; reste à la valider avec Supabase local, puis à l'appliquer sur le projet cible et à relier le frontend à Supabase Auth.
-2. **Phase 2 — Stock/commandes :** remplacer les parcours Express concernés par le client Supabase/TypeScript ; construire l'inventaire, variantes, journal des mouvements, alertes et console de commandes.
+1. **Phase 1 — socle données/sécurité :** migration Supabase écrite ; reste à la valider dans Supabase local, l'appliquer au projet cible et connecter le client Auth/RLS. Cette migration reste séparée du backend Express courant.
+2. **Phase 2 — Stock/commandes (socle livré, variantes à terminer) :** fiche produit existante et codes uniques générés ; ajustements rapides +/−, journal des entrées/sorties, contrôle de stock à la création d'une commande, clé idempotente, transitions de statut et retour de stock sur annulation. L'interface de définition/modification des variantes et la décrémentation par variante restent à intégrer ; le flux actuel vend et réserve le stock agrégé du produit.
 3. **Phase 3 — Réseau :** invitations fournisseur-revendeur, écran de lots, double confirmation et vue fournisseur synthétique par revendeur.
 4. **Phase 4 — Logistique :** commandes confirmées regroupées par zone, vue tournée mobile et contrats d'intégration Live Cart Boss/Émarion. Ces intégrations demandent leurs API/contrats externes.
 5. **Phase 5 — Reporting :** filtres et courbes lisibles, traitement asynchrone des exports, rapports programmés, alertes de réapprovisionnement et webhooks.
 
 Le mode Live existant reste distinct et n'est pas remplacé par cette migration.
-Le thème sombre par défaut, les quatre onglets mobiles, les micro-retours et la file de synchronisation restent à construire dans les écrans des phases suivantes.
+Le thème sombre par défaut, les micro-retours au-delà du stock/commande, la file de synchronisation hors-ligne et l'intégration TypeScript/Supabase restent à construire. La navigation se réduit à cinq onglets en bas sur petit écran.
 
 ## Plan de tests à exécuter avant production
 

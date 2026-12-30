@@ -48,7 +48,6 @@ DATABASE_URL=postgresql://postgres:VOTRE_MOT_DE_PASSE@localhost:5432/headsit
 JWT_SECRET=headsit_secret_super_long_2026
 JWT_EXPIRES_IN=7d
 NODE_ENV=development
-FB_VERIFY_TOKEN=headsit_verify_2026
 ```
 
 En développement, l'application s'ouvre sans compte sur des données fictives en mémoire (réinitialisées au redémarrage du backend). Définir `DEMO_MODE=false` pour désactiver l'accès invité. Celui-ci est automatiquement refusé lorsque `NODE_ENV=production`.
@@ -125,7 +124,7 @@ Installer ces extensions pour le développement :
 
 - [ ] Export PDF et Excel des rapports
 - [ ] Intégration Mobile Money (Orange Money, MTN, Wave)
-- [ ] Connexion réelle Facebook/Instagram (OAuth)
+- [ ] Connexion réelle TikTok Live (OAuth/API)
 - [ ] Notifications SMS/WhatsApp aux clients
 - [ ] Mode hors-ligne (PWA)
 - [ ] Application mobile React Native

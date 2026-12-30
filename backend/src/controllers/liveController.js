@@ -7,7 +7,9 @@ import { devStore } from '../services/devStore.js'
 // POST /api/live/demarrer
 export const demarrerLive = async (req, res) => {
   const { plateforme, url_stream } = req.body
-  if (!plateforme) return res.status(400).json({ message: 'Plateforme requise' })
+  if (!plateforme) return res.status(400).json({ message: 'Mode Live requis' })
+  if (!['tiktok', 'tiktok_manuel'].includes(plateforme))
+    return res.status(400).json({ message: 'Headsit prend exclusivement en charge TikTok Live' })
 
   try {
     // Fermer les lives actifs de cette boutique

@@ -1,12 +1,7 @@
 import { Router } from 'express'
-import { verifierWebhookFacebook, recevoirCommentaireFacebook, recevoirCommentaireInstagram, simulerCommentaire } from '../controllers/webhookController.js'
+import { simulerCommentaire } from '../controllers/webhookController.js'
 
 const r = Router()
-// Facebook webhook
-r.get('/facebook', verifierWebhookFacebook)
-r.post('/facebook', recevoirCommentaireFacebook)
-// Instagram webhook
-r.post('/instagram', recevoirCommentaireInstagram)
-// Simulation (tests)
+// Saisie/simulation locale pour le fallback manuel
 r.post('/simuler', simulerCommentaire)
 export default r

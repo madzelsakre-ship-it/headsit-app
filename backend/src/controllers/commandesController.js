@@ -105,6 +105,7 @@ export const changerStatut = async (req, res) => {
   try {
     const current = await pool.query('SELECT * FROM commandes WHERE id=$1 AND boutique_id=$2', [req.params.id, req.user.boutique_id])
     if (!current.rows.length) return res.status(404).json({ message: 'Commande non trouvée' })
+    if (current.rows[0].statut === statut) return res.json(current.rows[0])
     const transitions = {
       en_attente: ['confirmee', 'payee', 'annulee'],
       en_attente_dm: ['confirmee', 'payee', 'annulee'],

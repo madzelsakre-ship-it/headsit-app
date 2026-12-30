@@ -62,7 +62,7 @@ const ensureSeed = () => {
     lignes: [{ produit: 'Sac en cuir', quantite: 1, prix: 18000 }],
   })
 
-  state.lives.push({ id: crypto.randomUUID(), boutique_id: boutiqueId, plateforme: 'facebook', url_stream: null, debut: nowIso(), fin: null, total_ventes: 0 })
+  state.lives.push({ id: crypto.randomUUID(), boutique_id: boutiqueId, plateforme: 'tiktok', url_stream: null, debut: nowIso(), fin: null, total_ventes: 0 })
 }
 
 ensureSeed()

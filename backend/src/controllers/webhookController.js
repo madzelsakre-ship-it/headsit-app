@@ -1,76 +1,9 @@
 // src/controllers/webhookController.js
-// Reçoit les commentaires Facebook / Instagram en temps réel via Webhooks
+// Reçoit les événements TikTok Live et les simulations manuelles
 
 import pool from '../config/database.js'
 import { devStore } from '../services/devStore.js'
 import { analyserCommentaire, genererReponse } from '../services/commentParser.js'
-
-const VERIFY_TOKEN = process.env.FB_VERIFY_TOKEN || 'headsit_verify_2026'
-
-// GET /api/webhooks/facebook — Vérification du webhook par Facebook
-export const verifierWebhookFacebook = (req, res) => {
-  const mode = req.query['hub.mode']
-  const token = req.query['hub.verify_token']
-  const challenge = req.query['hub.challenge']
-
-  if (mode === 'subscribe' && token === VERIFY_TOKEN) {
-    console.log('✅ Webhook Facebook vérifié')
-    return res.status(200).send(challenge)
-  }
-  res.status(403).json({ message: 'Token invalide' })
-}
-
-// POST /api/webhooks/facebook — Réception des commentaires Facebook Live
-export const recevoirCommentaireFacebook = async (req, res) => {
-  const body = req.body
-  res.status(200).send('EVENT_RECEIVED') // Répondre vite à Facebook
-
-  if (body.object !== 'page') return
-
-  for (const entry of body.entry || []) {
-    for (const change of entry.changes || []) {
-      if (change.field !== 'live_videos' && change.field !== 'feed') continue
-
-      const val = change.value
-      if (val.item !== 'comment') continue
-
-      const commentaire = {
-        auteur: val.from?.name || 'Inconnu',
-        auteur_id: val.from?.id,
-        texte: val.message || '',
-        plateforme: 'facebook',
-        timestamp: new Date(val.created_time * 1000)
-      }
-
-      await traiterCommentaire(commentaire, req.io)
-    }
-  }
-}
-
-// POST /api/webhooks/instagram — Réception des commentaires Instagram Live
-export const recevoirCommentaireInstagram = async (req, res) => {
-  const body = req.body
-  res.status(200).send('EVENT_RECEIVED')
-
-  if (body.object !== 'instagram') return
-
-  for (const entry of body.entry || []) {
-    for (const change of entry.changes || []) {
-      if (change.field !== 'comments') continue
-
-      const val = change.value
-      const commentaire = {
-        auteur: val.from?.username || 'Inconnu',
-        auteur_id: val.from?.id,
-        texte: val.text || '',
-        plateforme: 'instagram',
-        timestamp: new Date()
-      }
-
-      await traiterCommentaire(commentaire, req.io)
-    }
-  }
-}
 
 // POST /api/webhooks/simuler — Simuler un commentaire (pour les tests)
 export const simulerCommentaire = async (req, res) => {
