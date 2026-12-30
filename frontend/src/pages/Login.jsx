@@ -21,7 +21,7 @@ export default function Login() {
       await login(form.email, form.mot_de_passe)
       navigate('/')
     } catch (err) {
-      setError(err.response?.data?.message || 'Erreur de connexion')
+      setError(err.response?.data?.message || err.message || 'Erreur de connexion')
     } finally { setLoading(false) }
   }
 

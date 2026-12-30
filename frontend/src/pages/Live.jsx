@@ -9,7 +9,7 @@ const fmt = (n) => Number(n || 0).toLocaleString('fr-FR') + ' F'
 
 export default function Live() {
   const [liveActif, setLiveActif] = useState(null)
-  const [plateforme, setPlateforme] = useState('facebook')
+  const [plateforme, setPlateforme] = useState('tiktok')
   const [commentaires, setCommentaires] = useState([])
   const [commandes, setCommandes] = useState([])
   const [stats, setStats] = useState({ spectateurs: 0, total_ventes: 0, nb_commandes: 0 })
@@ -129,13 +129,9 @@ export default function Live() {
             <p style={{ color:'var(--muted)', fontSize:14, maxWidth:440, margin:'0 auto 24px', lineHeight:1.7 }}>
               Headsit détecte automatiquement les commandes dans vos commentaires et met à jour le stock en temps réel.
             </p>
-            <div style={{ display:'flex', gap:10, justifyContent:'center', alignItems:'center' }}>
-              <select value={plateforme} onChange={e => setPlateforme(e.target.value)}
-                style={{ padding:'9px 14px', borderRadius:8, border:'1px solid var(--border)', background:'var(--surface)', fontSize:13, minWidth:160 }}>
-                <option value="facebook">📘 Facebook Live</option>
-                <option value="instagram">📸 Instagram Live</option>
-                <option value="tiktok">🎵 TikTok Live</option>
-              </select>
+            <div style={{ display:'flex', gap:10, justifyContent:'center', alignItems:'center', flexWrap:'wrap' }}>
+              <Badge label="TikTok Live" color="blue"/>
+              <Button onClick={() => setPlateforme('tiktok_manuel')} variant={plateforme === 'tiktok_manuel' ? 'primary' : 'default'}>Saisie manuelle</Button>
               <Button variant="primary" onClick={demarrer}><Radio size={15}/> Lancer le live</Button>
             </div>
           </div>

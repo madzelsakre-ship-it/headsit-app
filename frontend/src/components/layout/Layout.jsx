@@ -1,6 +1,8 @@
 import { NavLink, Outlet } from 'react-router-dom'
 import { useAuth } from '../../context/AuthContext'
 import { LayoutDashboard, Package, ShoppingCart, Radio, BarChart2, LogOut } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { syncOfflineMutations } from '../../offline/offlineSync'
 const nav = [
   { to: '/', icon: LayoutDashboard, label: 'Dashboard' },
   { to: '/produits', icon: Package, label: 'Produits' },
@@ -9,7 +11,24 @@ const nav = [
   { to: '/rapports', icon: BarChart2, label: 'Rapports' },
 ]
 export default function Layout() {
-  const { boutique, logout } = useAuth()
+  const { boutique, boutiques, switchShop, logout } = useAuth()
+  const [offlineStatus, setOfflineStatus] = useState({ status: navigator.onLine ? 'synced' : 'offline', pending: 0 })
+  useEffect(() => {
+    const updateConnection = () => setOfflineStatus((current) => ({
+      ...current,
+      status: navigator.onLine ? 'synced' : 'offline',
+    }))
+    const updateSync = (event) => setOfflineStatus(event.detail)
+    window.addEventListener('online', updateConnection)
+    window.addEventListener('offline', updateConnection)
+    window.addEventListener('headsit-offline-sync', updateSync)
+    if (navigator.onLine) syncOfflineMutations().catch(() => {})
+    return () => {
+      window.removeEventListener('online', updateConnection)
+      window.removeEventListener('offline', updateConnection)
+      window.removeEventListener('headsit-offline-sync', updateSync)
+    }
+  }, [])
   return (
     <div style={{ display:'flex', minHeight:'100vh' }}>
       <aside className="headsit-sidebar" style={{ width:220, background:'var(--surface)', borderRight:'1px solid var(--border)', display:'flex', flexDirection:'column', padding:'20px 0', position:'fixed', top:0, left:0, bottom:0, zIndex:100 }}>
@@ -18,8 +37,28 @@ export default function Layout() {
             <div style={{ width:36, height:36, borderRadius:8, background:'var(--accent)', display:'flex', alignItems:'center', justifyContent:'center', color:'#fff', fontWeight:600, fontSize:16 }}>H</div>
             <div>
               <div style={{ fontWeight:600, fontSize:14 }}>Headsit</div>
-              <div style={{ fontSize:11, color:'var(--muted)' }}>{boutique?.nom || 'Ma boutique'}</div>
+              {boutiques?.length > 1 ? (
+                <select
+                  aria-label="Boutique active"
+                  value={boutique?.id || ''}
+                  onChange={(event) => switchShop(event.target.value).catch(() => {})}
+                  style={{ marginTop:3, maxWidth:145, fontSize:11, padding:'4px 6px', border:'1px solid var(--border)', borderRadius:6, background:'var(--surface)', color:'var(--text)' }}
+                >
+                  {boutiques.map((shop) => (
+                    <option key={shop.shop_id} value={shop.shop_id}>{shop.name}</option>
+                  ))}
+                </select>
+              ) : (
+                <div style={{ fontSize:11, color:'var(--muted)' }}>{boutique?.nom || 'Ma boutique'}</div>
+              )}
             </div>
+          </div>
+          <div style={{ marginTop:10, fontSize:10, color:offlineStatus.status === 'offline' ? 'var(--danger)' : 'var(--muted)' }}>
+            {offlineStatus.status === 'offline'
+              ? 'Hors-ligne'
+              : offlineStatus.pending > 0
+                ? `${offlineStatus.pending} modification(s) en attente`
+                : 'Synchronisé'}
           </div>
         </div>
         <nav style={{ flex:1, padding:'0 10px' }}>

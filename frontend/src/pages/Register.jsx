@@ -14,7 +14,7 @@ export default function Register() {
   const handleSubmit = async (e) => {
     e.preventDefault(); setLoading(true); setError('')
     try { await register(form); navigate('/') }
-    catch (err) { setError(err.response?.data?.message || 'Erreur inscription') }
+    catch (err) { setError(err.response?.data?.message || err.message || 'Erreur inscription') }
     finally { setLoading(false) }
   }
 

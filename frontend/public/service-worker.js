@@ -1,4 +1,4 @@
-const CACHE_NAME = 'headsit-shell-v1'
+const CACHE_NAME = 'headsit-shell-v2'
 const APP_SHELL = ['/', '/index.html', '/manifest.webmanifest', '/icon.svg']
 
 self.addEventListener('install', (event) => {
@@ -15,6 +15,7 @@ self.addEventListener('activate', (event) => {
 
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return
+  if (event.request.url.includes('/api/')) return
 
   event.respondWith(
     caches.match(event.request).then((cached) => {
