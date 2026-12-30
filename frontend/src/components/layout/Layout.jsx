@@ -1,6 +1,6 @@
 import { NavLink, Outlet } from 'react-router-dom'
 import { useAuth } from '../../context/AuthContext'
-import { LayoutDashboard, Package, ShoppingCart, Radio, BarChart2, LogOut } from 'lucide-react'
+import { LayoutDashboard, Package, ShoppingCart, Radio, BarChart2, Settings, LogOut } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { syncOfflineMutations } from '../../offline/offlineSync'
 const nav = [
@@ -9,6 +9,7 @@ const nav = [
   { to: '/commandes', icon: ShoppingCart, label: 'Commandes' },
   { to: '/live', icon: Radio, label: 'Live' },
   { to: '/rapports', icon: BarChart2, label: 'Rapports' },
+  { to: '/parametres', icon: Settings, label: 'Paramètres' },
 ]
 export default function Layout() {
   const { boutique, boutiques, switchShop, logout } = useAuth()

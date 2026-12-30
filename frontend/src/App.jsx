@@ -8,6 +8,7 @@ import Produits from './pages/Produits'
 import Commandes from './pages/Commandes'
 import Live from './pages/Live'
 import Rapports from './pages/Rapports'
+import Parametres from './pages/Parametres'
 
 function PrivateRoute({ children }) {
   const { loading, user } = useAuth()
@@ -29,6 +30,7 @@ function App() {
             <Route path="commandes" element={<Commandes/>}/>
             <Route path="live" element={<Live/>}/>
             <Route path="rapports" element={<Rapports/>}/>
+            <Route path="parametres" element={<Parametres/>}/>
           </Route>
         </Routes>
       </BrowserRouter>

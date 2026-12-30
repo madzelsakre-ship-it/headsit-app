@@ -129,7 +129,9 @@ export default function Dashboard() {
       <header className="dashboard-header" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16, marginBottom: 24 }}>
         <div>
           <p style={{ color: '#969B93', fontSize: 11, letterSpacing: '.08em', marginBottom: 5 }}>TABLEAU DE BORD</p>
-          <h1 style={{ color: '#1B241F', fontSize: 26, lineHeight: 1.15, letterSpacing: '-.04em' }}>Bonjour, {user?.nom?.split(' ')[0] || 'Amina'} 👋</h1>
+          <h1 style={{ color: '#1B241F', fontSize: 26, lineHeight: 1.15, letterSpacing: '-.04em' }}>
+            Bonjour{user?.nom?.trim() ? `, ${user.nom.trim().split(/\s+/)[0]}` : ''} 👋
+          </h1>
           <p style={{ color: '#8D938B', fontSize: 12, marginTop: 5 }}>{boutique?.nom || 'Votre boutique'} · Vue d’ensemble de votre activité</p>
         </div>
         <div style={{ display: 'flex', gap: 10 }}>
@@ -151,7 +153,12 @@ export default function Dashboard() {
         <article style={{ background: '#fff', border: '1px solid #E9ECE6', borderRadius: 16, padding: '18px 20px 12px', minHeight: 320 }}>
           <h2 style={{ fontSize: 15, color: '#253129' }}>Activité des ventes</h2>
           <p style={{ color: '#9A9E97', fontSize: 11, margin: '3px 0 8px' }}>Évolution sur les 7 derniers jours</p>
-          <div style={{ height: 255 }}>
+          <div style={{ height: 255, position:'relative' }}>
+            {(data?.evolution_7j || []).every((item) => Number(item.total) === 0) && (
+              <div style={{ position:'absolute', inset:0, zIndex:2, display:'grid', placeItems:'center', color:'#9A9E97', fontSize:12, background:'linear-gradient(to bottom,rgba(255,255,255,.35),rgba(255,255,255,.85))' }}>
+                Aucune vente enregistrée sur les 7 derniers jours
+              </div>
+            )}
             <ResponsiveContainer width="100%" height="100%">
               <AreaChart data={data?.evolution_7j || []} margin={{ top: 12, right: 8, bottom: 0, left: -18 }}>
                 <defs><linearGradient id="salesV14" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#1D9E75" stopOpacity={0.2}/><stop offset="100%" stopColor="#1D9E75" stopOpacity={0}/></linearGradient></defs>
