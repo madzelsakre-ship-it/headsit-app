@@ -51,6 +51,8 @@ NODE_ENV=development
 FB_VERIFY_TOKEN=headsit_verify_2026
 ```
 
+En développement, l'application s'ouvre sans compte sur des données fictives en mémoire (réinitialisées au redémarrage du backend). Définir `DEMO_MODE=false` pour désactiver l'accès invité. Celui-ci est automatiquement refusé lorsque `NODE_ENV=production`.
+
 ### Étape 4 — Lancer le backend
 ```bash
 cd backend
@@ -74,10 +76,16 @@ npm run dev
 ## 🧪 Tester l'application
 
 1. Ouvrir http://localhost:5173
-2. Créer un compte → "Amina", "amina@test.com", "password123", "Boutique Amina"
-3. Ajouter des produits dans l'onglet Produits
-4. Créer des commandes
-5. Tester le live avec le simulateur de commentaires intégré
+2. Utiliser les produits et commandes fictifs de Boutique Amina.
+3. Lancer « Voir la simulation » dans le bandeau du Dashboard pour observer un réassort, une commande multi-articles et son passage jusqu'à la livraison.
+4. Dans Produits, utiliser les boutons +/− pour enregistrer une entrée ou une sortie et ouvrir l'historique.
+5. Dans Commandes, créer une commande : les quantités sont contrôlées et le stock diminue à la validation.
+6. Tester le Live avec le simulateur de commentaires intégré.
+
+Sur une base PostgreSQL déjà créée, appliquer aussi la migration de la Phase 2 :
+```bash
+psql -d headsit -f backend/migrations/20261230_phase2_stock_orders.sql
+```
 
 ---
 

@@ -214,3 +214,71 @@ label {
   padding: 11px 16px;
   border-bottom: 1px solid var(--border);
 }
+
+@media (max-width: 720px) {
+  .dashboard-page {
+    padding: 20px 14px 28px !important;
+  }
+  .dashboard-header {
+    align-items: flex-start !important;
+  }
+  .dashboard-header h1 {
+    font-size: 21px !important;
+  }
+  .dashboard-header button {
+    padding: 0 10px !important;
+    font-size: 10px !important;
+  }
+  .dashboard-banner,
+  .dashboard-middle {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+  .dashboard-banner {
+    padding: 16px !important;
+  }
+  .dashboard-banner h2 {
+    font-size: 17px !important;
+  }
+  .dashboard-metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+  .headsit-sidebar {
+    width: 100% !important;
+    height: 68px;
+    top: auto !important;
+    bottom: 0;
+    flex-direction: row !important;
+    align-items: stretch;
+    padding: 0 !important;
+    border-right: 0 !important;
+    border-top: 1px solid var(--border);
+    box-shadow: 0 -8px 24px rgba(16, 24, 32, 0.08);
+  }
+  .headsit-brand,
+  .headsit-logout {
+    display: none !important;
+  }
+  .headsit-sidebar nav {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 0;
+    padding: 0 !important;
+    align-items: stretch;
+  }
+  .headsit-sidebar nav a {
+    justify-content: center;
+    flex-direction: column;
+    gap: 3px !important;
+    margin: 0 !important;
+    padding: 7px 2px !important;
+    font-size: 10px;
+  }
+  .headsit-sidebar nav a span {
+    font-size: 9px !important;
+  }
+  .headsit-main {
+    margin-left: 0 !important;
+    padding-bottom: 78px;
+    min-width: 0;
+  }
+}

@@ -16,6 +16,7 @@ export default function Live() {
   const [timer, setTimer] = useState(0)
   const [testCommentaire, setTestCommentaire] = useState('')
   const [historique, setHistorique] = useState([])
+  const [produits, setProduits] = useState([])
   const [vue, setVue] = useState('live') // 'live' | 'historique'
   const socketRef = useRef(null)
   const timerRef = useRef(null)
@@ -25,6 +26,7 @@ export default function Live() {
     // Vérifier si un live est déjà actif
     api.get('/live/actif').then(r => { if (r.data) reprendre(r.data) })
     api.get('/live/historique').then(r => setHistorique(r.data))
+    api.get('/produits').then(r => setProduits(r.data || []))
 
     socketRef.current = io(window.location.origin)
     socketRef.current.on('commentaire', (c) => {
@@ -33,6 +35,7 @@ export default function Live() {
     socketRef.current.on('nouvelle_commande', (c) => {
       setCommandes(prev => [c, ...prev].slice(0, 50))
       setStats(s => ({ ...s, nb_commandes: s.nb_commandes + 1, total_ventes: s.total_ventes + Number(c.total || 0) }))
+      if (c.produit) setProduits(prev => prev.map(p => p.nom === c.produit ? { ...p, stock_total: c.stock_restant ?? p.stock_total } : p))
     })
     return () => { socketRef.current?.disconnect(); clearInterval(timerRef.current) }
   }, [])
@@ -181,6 +184,29 @@ export default function Live() {
           </div>
 
           <div style={{ background:'var(--surface)', border:'1px solid var(--border)', borderRadius:'var(--radius)', padding:'16px 18px', marginBottom:16 }}>
+            <div style={{ display:'flex', justifyContent:'space-between', alignItems:'center', marginBottom:10 }}>
+              <div style={{ fontWeight:600 }}>Inventaire live</div>
+              <div style={{ fontSize:11, color:'var(--muted)' }}>Code à présenter à l’écran</div>
+            </div>
+            <div style={{ display:'grid', gridTemplateColumns:'repeat(auto-fit,minmax(150px,1fr))', gap:8 }}>
+              {produits.map(p => {
+                const stock = Number(p.stock_total || 0)
+                const seuil = Number(p.stock_alerte || 5)
+                const alerte = stock <= seuil
+                return (
+                  <div key={p.id} style={{ border:'1px solid ' + (stock === 0 ? '#FCA5A5' : alerte ? '#FCD34D' : 'var(--border)'), borderRadius:9, padding:'9px 10px', background: stock === 0 ? '#FEF2F2' : alerte ? '#FFFBEB' : 'var(--bg)' }}>
+                    <div style={{ display:'flex', justifyContent:'space-between', gap:8, alignItems:'center' }}>
+                      <span style={{ fontWeight:700, color:'var(--accent-dark)', fontSize:15 }}>{p.code_live || '—'}</span>
+                      <span style={{ fontWeight:800, color:stock === 0 ? '#DC2626' : alerte ? '#B45309' : '#16A34A' }}>{stock}</span>
+                    </div>
+                    <div style={{ fontSize:11, marginTop:3, overflow:'hidden', textOverflow:'ellipsis', whiteSpace:'nowrap' }}>{p.nom}</div>
+                  </div>
+                )
+              })}
+            </div>
+          </div>
+
+          <div style={{ background:'var(--surface)', border:'1px solid var(--border)', borderRadius:'var(--radius)', padding:'16px 18px', marginBottom:16 }}>
             <div style={{ fontWeight:600, marginBottom:10 }}>Flux automatisé de commande jusqu’à la livraison</div>
             <div style={{ display:'grid', gridTemplateColumns:'repeat(5,1fr)', gap:8, fontSize:12, color:'var(--muted)' }}>
               {['Capture panier', 'Validation position', 'Clustering zone', 'Livraison active', 'Commande livrée'].map((step, index) => (
@@ -238,13 +264,15 @@ export default function Live() {
                 )}
                 {[...commentaires].reverse().map((c, i) => (
                   <div key={i} style={{ display:'flex', gap:8, alignItems:'flex-start' }}>
-                    <div style={{ width:28, height:28, borderRadius:'50%', background: c.analyse?.est_commande ? 'var(--accent-light)' : 'var(--bg)', display:'flex', alignItems:'center', justifyContent:'center', fontSize:11, fontWeight:600, color:'var(--accent-dark)', flexShrink:0, border:'1px solid var(--border)' }}>
+                    <div style={{ width:28, height:28, borderRadius:'50%', background: c.statut === 'reserve' ? '#DCFCE7' : c.statut === 'rupture' ? '#FEE2E2' : 'var(--bg)', display:'flex', alignItems:'center', justifyContent:'center', fontSize:11, fontWeight:600, color:c.statut === 'rupture' ? '#DC2626' : c.statut === 'reserve' ? '#16A34A' : 'var(--accent-dark)', flexShrink:0, border:'1px solid ' + (c.statut === 'reserve' ? '#86EFAC' : c.statut === 'rupture' ? '#FCA5A5' : 'var(--border)') }}>
                       {(c.auteur || 'U')[0].toUpperCase()}
                     </div>
                     <div style={{ flex:1 }}>
                       <div style={{ display:'flex', alignItems:'center', gap:6, marginBottom:2 }}>
                         <span style={{ fontSize:12, fontWeight:600 }}>{c.auteur}</span>
-                        {c.analyse?.est_commande && <CheckCircle size={12} color="var(--accent)"/>}
+                        {c.statut === 'reserve' && <span style={{ color:'#16A34A', fontSize:10, fontWeight:700 }}>✓ RÉSERVÉ</span>}
+                        {c.statut === 'rupture' && <span style={{ color:'#DC2626', fontSize:10, fontWeight:700 }}>✕ ÉPUISÉ</span>}
+                        {c.analyse?.est_commande && !c.statut && <CheckCircle size={12} color="var(--accent)"/>}
                         {c.analyse?.est_question && <HelpCircle size={12} color="var(--warn)"/>}
                       </div>
                       <div style={{ fontSize:12, color:'var(--muted)' }}>{c.texte}</div>

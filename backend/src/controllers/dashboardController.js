@@ -3,6 +3,7 @@ import { devStore } from '../services/devStore.js'
 
 export const getDashboard = async (req, res) => {
   const bid = req.user.boutique_id
+  if (req.user.demo) return res.json(devStore.getDashboard(bid))
   try {
     const [ventes, commandes, alertes, evolution] = await Promise.all([
       pool.query(`SELECT COALESCE(SUM(total),0) as total_jour,(SELECT COALESCE(SUM(total),0) FROM commandes WHERE boutique_id=$1 AND DATE(date)=CURRENT_DATE-1) as total_hier FROM commandes WHERE boutique_id=$1 AND DATE(date)=CURRENT_DATE AND statut!='annulee'`, [bid]),

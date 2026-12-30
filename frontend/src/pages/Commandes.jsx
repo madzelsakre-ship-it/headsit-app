@@ -1,102 +1,172 @@
-import { useState, useEffect } from 'react'
-import { Download } from 'lucide-react'
+import { useEffect, useMemo, useState } from 'react'
+import { Check, Minus, Plus, ShoppingCart, X } from 'lucide-react'
 import api from '../services/api'
 import Badge from '../components/ui/Badge'
 import Button from '../components/ui/Button'
 
-const fmt = (n) => Number(n).toLocaleString('fr-FR') + ' F'
-const statusColor = { en_attente:'amber', confirmee:'blue', en_cours_livraison:'blue', livree:'green', annulee:'coral' }
-const statusLabel = { en_attente:'En attente', confirmee:'Confirmée', en_cours_livraison:'En cours de livraison', livree:'Livrée', annulee:'Annulée' }
-const statusList = ['en_attente','confirmee','en_cours_livraison','livree','annulee']
-const livraisonHint = {
-  en_attente: 'Panier créé, attente de validation',
-  confirmee: 'Commande validée, préparation en cours',
-  en_cours_livraison: 'Livreur assigné, tournée active',
-  livree: 'Commande livrée et clôturée',
-  annulee: 'Commande annulée'
+const fmt = (n) => Number(n || 0).toLocaleString('fr-FR') + ' F'
+const statusColor = { en_attente:'amber', en_attente_dm:'amber', confirmee:'blue', payee:'blue', en_cours_livraison:'blue', livree:'green', annulee:'coral' }
+const statusLabel = { en_attente:'En attente', en_attente_dm:'À confirmer', confirmee:'Confirmée', payee:'Payée', en_cours_livraison:'En livraison', livree:'Livrée', annulee:'Annulée' }
+const statusList = Object.keys(statusLabel)
+const nextStatuses = {
+  en_attente:['confirmee','payee','annulee'],
+  en_attente_dm:['confirmee','payee','annulee'],
+  confirmee:['en_cours_livraison','livree','annulee'],
+  payee:['livree','annulee'],
+  en_cours_livraison:['livree','annulee'],
+  livree:[],
+  annulee:[],
 }
 
 export default function Commandes() {
   const [commandes, setCommandes] = useState([])
+  const [produits, setProduits] = useState([])
   const [filtre, setFiltre] = useState('')
   const [loading, setLoading] = useState(true)
+  const [modal, setModal] = useState(false)
+  const [saving, setSaving] = useState(false)
+  const [client, setClient] = useState({ nom:'', telephone:'', zone:'', adresse:'' })
+  const [requestKey, setRequestKey] = useState('')
+  const [produitId, setProduitId] = useState('')
+  const [quantite, setQuantite] = useState(1)
+  const [lignes, setLignes] = useState([])
+  const [feedback, setFeedback] = useState('')
 
-  const load = (statut='') => {
+  const load = async (status = filtre) => {
     setLoading(true)
-    api.get(`/commandes${statut ? `?statut=${statut}` : ''}`).then(r => setCommandes(r.data)).finally(() => setLoading(false))
+    try {
+      const { data } = await api.get(`/commandes${status ? `?statut=${status}` : ''}`)
+      setCommandes(data || [])
+    } catch {
+      setFeedback('Impossible de charger les commandes.')
+    } finally {
+      setLoading(false)
+    }
   }
-  useEffect(() => { load() }, [])
 
-  const changerStatut = async (id, statut) => {
-    await api.patch(`/commandes/${id}/statut`, { statut }); load(filtre)
+  useEffect(() => {
+    api.get('/produits').then(({data}) => {
+      const active = (data || []).filter((product) => product.actif !== false)
+      setProduits(active)
+      if (active.length) setProduitId(active[0].id)
+    }).catch(() => setFeedback('Impossible de charger le catalogue.'))
+    load('')
+  }, [])
+
+  const total = useMemo(() => lignes.reduce((sum, line) => sum + Number(line.prix_unitaire) * Number(line.quantite), 0), [lignes])
+
+  const addLine = () => {
+    const product = produits.find((item) => item.id === produitId)
+    if (!product || Number(quantite) < 1 || !Number.isInteger(Number(quantite))) return
+    const existingQuantity = lignes.filter((line) => line.produit_id === produitId).reduce((sum, line) => sum + Number(line.quantite), 0)
+    if (existingQuantity + Number(quantite) > Number(product.stock_total)) {
+      setFeedback(`Stock disponible pour ${product.nom} : ${product.stock_total}.`)
+      return
+    }
+    setLignes((current) => {
+      const found = current.find((line) => line.produit_id === produitId)
+      if (found) return current.map((line) => line.produit_id === produitId ? {...line, quantite:line.quantite + Number(quantite)} : line)
+      return [...current, { produit_id:product.id, produit:product.nom, prix_unitaire:Number(product.prix), quantite:Number(quantite) }]
+    })
+    setFeedback('')
+  }
+
+  const createOrder = async (event) => {
+    event.preventDefault()
+    if (!lignes.length) return setFeedback('Ajoutez au moins un article.')
+    setSaving(true)
+    try {
+      await api.post('/commandes', {
+        client_nom:client.nom,
+        request_key:requestKey,
+        client_tel:client.telephone,
+        zone:client.zone || 'À définir',
+        adresse_livraison:client.adresse || 'À définir',
+        mode_paiement:'cash',
+        lignes:lignes.map(({produit_id,quantite})=>({produit_id,quantite})),
+      })
+      setClient({nom:'',telephone:'',zone:'',adresse:''})
+      setRequestKey('')
+      setLignes([])
+      setModal(false)
+      setFeedback('Commande créée et stock mis à jour.')
+      await load(filtre)
+    } catch (err) {
+      setFeedback(err.response?.data?.message || 'La commande n’a pas pu être créée.')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const changerStatut = async (order, statut) => {
+    try {
+      await api.patch(`/commandes/${order.id}/statut`, {statut})
+      if (navigator.vibrate) navigator.vibrate(20)
+      setFeedback(`Commande ${String(order.id).slice(-4).toUpperCase()} : ${statusLabel[statut]}.`)
+      await load(filtre)
+    } catch (err) {
+      setFeedback(err.response?.data?.message || 'Changement de statut impossible.')
+    }
+  }
+
+  const openNewOrder = () => {
+    setClient({nom:'',telephone:'',zone:'',adresse:''})
+    setRequestKey(crypto.randomUUID())
+    setLignes([])
+    setFeedback('')
+    setModal(true)
   }
 
   return (
-    <div style={{ padding:'28px 32px' }}>
-      <div style={{ display:'flex', justifyContent:'space-between', alignItems:'center', marginBottom:24 }}>
-        <div>
-          <h1 style={{ fontSize:20, fontWeight:600 }}>Commandes</h1>
-          <p style={{ color:'var(--muted)', fontSize:13, marginTop:2 }}>{commandes.length} commandes</p>
-        </div>
-        <Button><Download size={14}/> Exporter</Button>
+    <div style={{padding:'28px 32px'}}>
+      <header style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:14,marginBottom:20}}>
+        <div><h1 style={{fontSize:22,fontWeight:700}}>Commandes</h1><p style={{color:'var(--muted)',fontSize:12,marginTop:3}}>{commandes.length} commandes{filtre?' dans cette vue':''}</p></div>
+        <Button variant="primary" onClick={openNewOrder}><Plus size={15}/> Nouvelle commande</Button>
+      </header>
+      {feedback&&<div role="status" style={{marginBottom:14,padding:'9px 12px',borderRadius:9,background:feedback.includes('impossible')||feedback.includes('disponible')||feedback.includes('insuffisant')?'#FFF0EE':'#EAF6F0',color:feedback.includes('impossible')||feedback.includes('disponible')||feedback.includes('insuffisant')?'#A8443C':'#167B5B',fontSize:12}}>{feedback}</div>}
+
+      <div style={{display:'flex',gap:7,overflowX:'auto',paddingBottom:10,marginBottom:8}}>
+        <button onClick={()=>{setFiltre('');load('')}} style={{whiteSpace:'nowrap',padding:'7px 13px',borderRadius:20,fontSize:11,border:'1px solid',background:filtre===''?'var(--accent-light)':'transparent',borderColor:filtre===''?'var(--accent)':'var(--border)',color:filtre===''?'var(--accent-dark)':'var(--muted)'}}>Toutes</button>
+        {statusList.map((status)=><button key={status} onClick={()=>{setFiltre(status);load(status)}} style={{whiteSpace:'nowrap',padding:'7px 13px',borderRadius:20,fontSize:11,border:'1px solid',background:filtre===status?'var(--accent-light)':'transparent',borderColor:filtre===status?'var(--accent)':'var(--border)',color:filtre===status?'var(--accent-dark)':'var(--muted)'}}>{statusLabel[status]}</button>)}
       </div>
 
-      <div style={{ display:'flex', gap:8, marginBottom:18 }}>
-        <button onClick={() => { setFiltre(''); load('') }}
-          style={{ padding:'6px 14px', borderRadius:20, fontSize:12, fontWeight:500, border:'1px solid', cursor:'pointer', background: filtre==='' ? 'var(--accent-light)' : 'transparent', borderColor: filtre==='' ? 'var(--accent)' : 'var(--border)', color: filtre==='' ? 'var(--accent-dark)' : 'var(--muted)' }}>
-          Toutes
-        </button>
-        {statusList.map(s => (
-          <button key={s} onClick={() => { setFiltre(s); load(s) }}
-            style={{ padding:'6px 14px', borderRadius:20, fontSize:12, fontWeight:500, border:'1px solid', cursor:'pointer', background: filtre===s ? 'var(--accent-light)' : 'transparent', borderColor: filtre===s ? 'var(--accent)' : 'var(--border)', color: filtre===s ? 'var(--accent-dark)' : 'var(--muted)' }}>
-            {statusLabel[s]}
-          </button>
-        ))}
+      <div style={{background:'var(--surface)',border:'1px solid var(--border)',borderRadius:'var(--radius)',overflowX:'auto'}}>
+        {loading?<p style={{padding:24,color:'var(--muted)'}}>Chargement…</p>:<table style={{width:'100%',minWidth:880,borderCollapse:'collapse',fontSize:12}}>
+          <thead><tr style={{background:'var(--bg)'}}>{['Commande','Client','Zone','Articles','Total','Statut','Prochaine action'].map(label=><th key={label} style={{padding:'10px 14px',textAlign:'left',fontSize:10,color:'var(--muted)',fontWeight:600,borderBottom:'1px solid var(--border)'}}>{label}</th>)}</tr></thead>
+          <tbody>{commandes.map((order)=><tr key={order.id} style={{borderBottom:'1px solid var(--border)'}}>
+            <td style={{padding:'12px 14px',fontFamily:'monospace',color:'var(--muted)'}}>#{String(order.id).slice(-5).toUpperCase()}<span style={{display:'block',fontFamily:'inherit',fontSize:10,marginTop:4}}>{new Date(order.date).toLocaleDateString('fr-FR')}</span></td>
+            <td style={{padding:'12px 14px',fontWeight:600}}>{order.client_nom||'—'}<span style={{display:'block',fontSize:10,color:'var(--muted)',fontWeight:400,marginTop:3}}>{order.client_tel}</span></td>
+            <td style={{padding:'12px 14px'}}>{order.zone||'À définir'}<span style={{display:'block',fontSize:10,color:'var(--muted)',marginTop:3}}>{order.adresse}</span></td>
+            <td style={{padding:'12px 14px',color:'var(--muted)'}}>{order.lignes?.filter(line=>line.produit).map((line,index)=><div key={index}>{line.produit} × {line.quantite}</div>)}</td>
+            <td style={{padding:'12px 14px',fontWeight:700,color:'var(--accent-dark)'}}>{fmt(order.total)}</td>
+            <td style={{padding:'12px 14px'}}><Badge label={statusLabel[order.statut]||order.statut} color={statusColor[order.statut]||'gray'}/></td>
+            <td style={{padding:'12px 14px'}}>{(nextStatuses[order.statut]||[]).length?<select aria-label={`Changer le statut de la commande ${String(order.id).slice(-5)}`} value="" onChange={(event)=>changerStatut(order,event.target.value)} style={{fontSize:10,padding:'6px 8px',borderRadius:7,border:'1px solid var(--border)',background:'var(--bg)',color:'var(--text)'}}><option value="">Choisir…</option>{nextStatuses[order.statut].map(next=><option key={next} value={next}>{statusLabel[next]}</option>)}</select>:<span style={{color:'var(--muted)',fontSize:10}}>Terminée</span>}</td>
+          </tr>)}{commandes.length===0&&<tr><td colSpan={7} style={{padding:28,textAlign:'center',color:'var(--muted)'}}>Aucune commande dans cette vue</td></tr>}</tbody>
+        </table>}
       </div>
 
-      <div style={{ background:'var(--surface)', border:'1px solid var(--border)', borderRadius:'var(--radius)', overflow:'hidden' }}>
-        {loading ? <p style={{ padding:24, color:'var(--muted)' }}>Chargement...</p> : (
-          <table style={{ width:'100%', borderCollapse:'collapse', fontSize:13 }}>
-            <thead>
-              <tr style={{ background:'var(--bg)' }}>
-                {['#','Client','Zone','Adresse','Produits','Total','Source','Date','Statut','Action'].map(h => (
-                  <th key={h} style={{ padding:'10px 16px', textAlign:'left', fontSize:11, color:'var(--muted)', fontWeight:500, borderBottom:'1px solid var(--border)' }}>{h}</th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {commandes.map(c => (
-                <tr key={c.id} style={{ borderBottom:'1px solid var(--border)' }}>
-                  <td style={{ padding:'12px 16px', fontFamily:'monospace', fontSize:11, color:'var(--muted)' }}>#{c.id.slice(-4).toUpperCase()}</td>
-                  <td style={{ padding:'12px 16px' }}>
-                    <div style={{ fontWeight:500 }}>{c.client_nom || '—'}</div>
-                    <div style={{ fontSize:11, color:'var(--muted)' }}>{c.client_tel || ''}</div>
-                  </td>
-                  <td style={{ padding:'12px 16px', fontWeight:500 }}>{c.zone || 'À définir'}</td>
-                  <td style={{ padding:'12px 16px', color:'var(--muted)', fontSize:12 }}>{c.adresse || 'À définir'}</td>
-                  <td style={{ padding:'12px 16px', color:'var(--muted)', fontSize:12 }}>
-                    {c.lignes?.filter(l => l.produit).map((l,i) => <div key={i}>{l.produit} ×{l.quantite}</div>)}
-                  </td>
-                  <td style={{ padding:'12px 16px', fontWeight:600, color:'var(--accent-dark)' }}>{fmt(c.total)}</td>
-                  <td style={{ padding:'12px 16px' }}><Badge label={c.live_id ? 'Live' : 'Boutique'} color={c.live_id ? 'blue' : 'gray'}/></td>
-                  <td style={{ padding:'12px 16px', color:'var(--muted)', fontSize:12 }}>{new Date(c.date).toLocaleDateString('fr-FR')}</td>
-                  <td style={{ padding:'12px 16px' }}>
-                    <div style={{ marginBottom:4 }}><Badge label={statusLabel[c.statut]} color={statusColor[c.statut]}/></div>
-                    <div style={{ fontSize:11, color:'var(--muted)' }}>{livraisonHint[c.statut] || 'Suivi en cours'}</div>
-                  </td>
-                  <td style={{ padding:'12px 16px' }}>
-                    <select value={c.statut} onChange={e => changerStatut(c.id, e.target.value)}
-                      style={{ fontSize:11, padding:'4px 8px', borderRadius:6, border:'1px solid var(--border)', background:'var(--bg)', color:'var(--text)', cursor:'pointer' }}>
-                      {statusList.map(s => <option key={s} value={s}>{statusLabel[s]}</option>)}
-                    </select>
-                  </td>
-                </tr>
-              ))}
-              {commandes.length === 0 && <tr><td colSpan={10} style={{ padding:24, textAlign:'center', color:'var(--muted)' }}>Aucune commande</td></tr>}
-            </tbody>
-          </table>
-        )}
-      </div>
+      {modal&&<div style={{position:'fixed',inset:0,zIndex:1200,background:'rgba(12,20,15,.45)',display:'flex',alignItems:'center',justifyContent:'center',padding:14}}>
+        <form onSubmit={createOrder} style={{width:560,maxWidth:'100%',maxHeight:'94vh',overflowY:'auto',background:'var(--surface)',borderRadius:16,padding:22,border:'1px solid var(--border)',boxShadow:'0 20px 60px rgba(0,0,0,.18)'}}>
+          <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:4}}><h2 style={{fontSize:18}}>Nouvelle commande</h2><button type="button" onClick={()=>setModal(false)} aria-label="Fermer" style={{border:0,background:'transparent',color:'var(--muted)'}}><X size={19}/></button></div>
+          <p style={{fontSize:11,color:'var(--muted)',marginBottom:17}}>Le stock est réservé au moment de la création.</p>
+          <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:10}}>
+            <label>Nom du client<input required value={client.nom} onChange={e=>setClient({...client,nom:e.target.value})} placeholder="Fatou Traoré" style={{display:'block',width:'100%',marginTop:5}}/></label>
+            <label>Téléphone<input value={client.telephone} onChange={e=>setClient({...client,telephone:e.target.value})} placeholder="+225…" style={{display:'block',width:'100%',marginTop:5}}/></label>
+            <label>Quartier / zone<input value={client.zone} onChange={e=>setClient({...client,zone:e.target.value})} placeholder="Cocody" style={{display:'block',width:'100%',marginTop:5}}/></label>
+            <label>Adresse<input value={client.adresse} onChange={e=>setClient({...client,adresse:e.target.value})} placeholder="Rue, repère…" style={{display:'block',width:'100%',marginTop:5}}/></label>
+          </div>
+          <div style={{display:'grid',gridTemplateColumns:'minmax(0,1fr) 76px 40px',gap:8,alignItems:'end',marginTop:14}}>
+            <label>Article<select value={produitId} onChange={e=>setProduitId(e.target.value)} style={{display:'block',width:'100%',marginTop:5}}>{produits.map(product=><option key={product.id} value={product.id}>{product.code_live} · {product.nom} ({product.stock_total} en stock)</option>)}</select></label>
+            <label>Qté<input type="number" min="1" step="1" value={quantite} onChange={e=>setQuantite(Number(e.target.value))} style={{display:'block',width:'100%',marginTop:5}}/></label>
+            <button type="button" onClick={addLine} aria-label="Ajouter cet article" style={{height:39,border:0,borderRadius:9,background:'var(--accent)',color:'#fff',display:'grid',placeItems:'center'}}><Plus size={17}/></button>
+          </div>
+          <div style={{marginTop:14,padding:12,borderRadius:10,background:'var(--bg)'}}>
+            {lignes.length===0?<p style={{fontSize:11,color:'var(--muted)',textAlign:'center'}}>Ajoutez un article à la commande</p>:lignes.map(line=><div key={line.produit_id} style={{display:'flex',alignItems:'center',justifyContent:'space-between',padding:'5px 0',fontSize:11}}><span>{line.produit} × {line.quantite}</span><span style={{display:'flex',alignItems:'center',gap:9}}><strong>{fmt(line.prix_unitaire*line.quantite)}</strong><button type="button" onClick={()=>setLignes(current=>current.filter(item=>item.produit_id!==line.produit_id))} aria-label={`Retirer ${line.produit}`} style={{border:0,background:'transparent',color:'var(--danger)'}}><Minus size={13}/></button></span></div>)}
+            <div style={{borderTop:'1px solid var(--border)',marginTop:8,paddingTop:9,display:'flex',justifyContent:'space-between',fontWeight:700,fontSize:12}}>Total estimé <span>{fmt(total)}</span></div>
+          </div>
+          <div style={{display:'flex',justifyContent:'flex-end',gap:9,marginTop:18}}><Button onClick={()=>setModal(false)}>Annuler</Button><Button type="submit" variant="primary" disabled={saving||!lignes.length}><ShoppingCart size={14}/>{saving?'Enregistrement…':'Valider la commande'}</Button></div>
+        </form>
+      </div>}
     </div>
   )
 }

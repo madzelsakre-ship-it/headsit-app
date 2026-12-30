@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react'
-import { Plus, Search, Edit, Trash2, AlertTriangle, Mic, Calculator } from 'lucide-react'
+import { Plus, Minus, Search, Edit, Trash2, AlertTriangle, Mic, Calculator, History } from 'lucide-react'
 import api from '../services/api'
 import Badge from '../components/ui/Badge'
 import Button from '../components/ui/Button'
@@ -167,9 +167,34 @@ export default function Produits() {
   const [loading, setLoading] = useState(true)
   const [search, setSearch] = useState('')
   const [modal, setModal] = useState(null)
+  const [historiqueProduit, setHistoriqueProduit] = useState(null)
+  const [mouvements, setMouvements] = useState([])
+  const [feedback, setFeedback] = useState('')
 
-  const load = () => api.get('/produits').then(r => { setProduits(r.data); setLoading(false) })
+  const load = () => api.get('/produits').then(r => { setProduits(r.data); setLoading(false) }).catch(() => setLoading(false))
   useEffect(() => { load() }, [])
+
+  const ajusterStock = async (produit, delta) => {
+    try {
+      await api.post(`/produits/${produit.id}/stock`, { delta, note: delta > 0 ? 'Réassort rapide' : 'Sortie rapide' })
+      if (navigator.vibrate) navigator.vibrate(20)
+      setFeedback(`${produit.nom} : stock ${delta > 0 ? 'augmenté' : 'diminué'} de ${Math.abs(delta)}.`)
+      load()
+    } catch (err) {
+      setFeedback(err.response?.data?.message || 'Mise à jour du stock impossible.')
+    }
+  }
+
+  const voirMouvements = async (produit) => {
+    setHistoriqueProduit(produit)
+    try {
+      const { data } = await api.get(`/produits/${produit.id}/mouvements`)
+      setMouvements(data || [])
+    } catch (err) {
+      setMouvements([])
+      setFeedback('Impossible de charger l’historique de stock.')
+    }
+  }
 
   const supprimer = async (id) => {
     if (!confirm('Supprimer ce produit ?')) return
@@ -184,6 +209,15 @@ export default function Produits() {
         <div>
           <h1 style={{ fontSize: 20, fontWeight: 600 }}>Produits</h1>
           <p style={{ color: 'var(--muted)', fontSize: 13, marginTop: 2 }}>{produits.length} produits dans votre catalogue</p>
+        </div>
+        {feedback && <div role="status" onClick={() => setFeedback('')} style={{ marginBottom: 14, padding: '9px 12px', borderRadius: 9, background: '#E8F5EF', color: '#167B5B', fontSize: 12, cursor: 'pointer' }}>{feedback} <span style={{ float: 'right' }}>×</span></div>}
+
+        <div style={{ display:'grid', gridTemplateColumns:'repeat(auto-fit,minmax(150px,1fr))', gap:10, marginBottom:16 }}>
+          {[
+            { label:'Articles actifs', value:produits.length, color:'#256D55' },
+            { label:'Unités disponibles', value:produits.reduce((sum,p)=>sum+Number(p.stock_total||0),0), color:'#256D55' },
+            { label:'À réapprovisionner', value:produits.filter(p=>Number(p.stock_total)<=Number(p.stock_alerte)).length, color:'#B66B18' },
+          ].map(item=><div key={item.label} style={{background:'#fff',border:'1px solid var(--border)',borderRadius:12,padding:'12px 15px'}}><div style={{fontSize:11,color:'var(--muted)'}}>{item.label}</div><strong style={{display:'block',fontSize:20,color:item.color,marginTop:3}}>{item.value}</strong></div>)}
         </div>
         <Button variant="primary" onClick={() => setModal({})}><Plus size={15} /> Ajouter un produit</Button>
       </div>
@@ -219,7 +253,7 @@ export default function Produits() {
           <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
             <thead>
               <tr style={{ background: 'var(--bg)' }}>
-                {['Produit', 'Catégorie', 'Prix', 'Stock', 'Statut', ''].map(h => (
+                {['Code live', 'Produit', 'Catégorie', 'Prix', 'Stock', 'Statut', ''].map(h => (
                   <th key={h} style={{ padding: '10px 16px', textAlign: 'left', fontSize: 11, color: 'var(--muted)', fontWeight: 500, borderBottom: '1px solid var(--border)' }}>{h}</th>
                 ))}
               </tr>
@@ -229,6 +263,7 @@ export default function Produits() {
                 const faible = Number(p.stock_total) <= Number(p.stock_alerte)
                 return (
                   <tr key={p.id} style={{ borderBottom: '1px solid var(--border)' }}>
+                    <td style={{ padding: '12px 16px' }}><Badge label={p.code_live || '—'} color="blue" /></td>
                     <td style={{ padding: '12px 16px', fontWeight: 500, display: 'flex', alignItems: 'center', gap: 10 }}>
                       <span style={{ width: 34, height: 34, borderRadius: 10, background: CATEGORY_COLOR[p.categorie] || '#F5F3FF', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontSize: 18 }}>{CATEGORY_ICON[p.categorie] || '📦'}</span>
                       {p.nom}
@@ -239,11 +274,14 @@ export default function Produits() {
                       <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                         {faible && <AlertTriangle size={13} color="var(--warn)" />}
                         <span style={{ color: faible ? 'var(--warn)' : 'inherit', fontWeight: faible ? 600 : 400 }}>{p.stock_total}</span>
+                        <button aria-label={`Retirer une unité de ${p.nom}`} disabled={Number(p.stock_total) <= 0} onClick={() => ajusterStock(p, -1)} style={{ marginLeft:5,width:25,height:25,border:'1px solid var(--border)',borderRadius:7,background:'var(--surface)',color:'var(--muted)',display:'grid',placeItems:'center',opacity:Number(p.stock_total)<=0 ? .45 : 1 }}><Minus size={12}/></button>
+                        <button aria-label={`Ajouter une unité de ${p.nom}`} onClick={() => ajusterStock(p, 1)} style={{ width:25,height:25,border:'1px solid #B7E0CB',borderRadius:7,background:'#EAF6F0',color:'#167B5B',display:'grid',placeItems:'center' }}><Plus size={12}/></button>
                       </div>
                     </td>
                     <td style={{ padding: '12px 16px' }}><Badge label={faible ? 'Stock faible' : 'OK'} color={faible ? 'amber' : 'green'} /></td>
                     <td style={{ padding: '12px 16px' }}>
                       <div style={{ display: 'flex', gap: 8 }}>
+                        <button aria-label={`Historique du stock ${p.nom}`} onClick={() => voirMouvements(p)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--muted)', padding: 4 }}><History size={15} /></button>
                         <button onClick={() => setModal(p)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--muted)', padding: 4 }}><Edit size={15} /></button>
                         <button onClick={() => supprimer(p.id)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--danger)', padding: 4 }}><Trash2 size={15} /></button>
                       </div>
@@ -251,12 +289,22 @@ export default function Produits() {
                   </tr>
                 )
               })}
-              {filtered.length === 0 && <tr><td colSpan={6} style={{ padding: 24, textAlign: 'center', color: 'var(--muted)' }}>Aucun produit trouvé</td></tr>}
+              {filtered.length === 0 && <tr><td colSpan={7} style={{ padding: 24, textAlign: 'center', color: 'var(--muted)' }}>Aucun produit trouvé</td></tr>}
             </tbody>
           </table>
         </div>
       )}
       {modal !== null && <Modal produit={modal} onClose={() => setModal(null)} onSave={() => { setModal(null); load() }} />}
+      {historiqueProduit && <div onClick={() => setHistoriqueProduit(null)} style={{ position:'fixed',inset:0,zIndex:1100,background:'rgba(10,20,15,.45)',display:'flex',justifyContent:'flex-end' }}>
+        <aside onClick={event=>event.stopPropagation()} style={{ width:420,maxWidth:'92vw',height:'100%',overflow:'auto',background:'var(--surface)',padding:22,boxShadow:'-12px 0 40px rgba(0,0,0,.12)' }}>
+          <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:4}}><h2 style={{fontSize:17}}>Mouvements de stock</h2><button onClick={()=>setHistoriqueProduit(null)} style={{border:0,background:'transparent',fontSize:22,color:'var(--muted)'}}>×</button></div>
+          <p style={{fontSize:12,color:'var(--muted)',marginBottom:18}}>{historiqueProduit.nom} · {historiqueProduit.code_live}</p>
+          {mouvements.length===0?<p style={{padding:18,textAlign:'center',color:'var(--muted)',fontSize:12}}>Aucun mouvement enregistré</p>:mouvements.map((move,index)=><div key={move.id||index} style={{display:'flex',justifyContent:'space-between',gap:12,padding:'12px 0',borderBottom:'1px solid var(--border)'}}>
+            <div><strong style={{fontSize:12,display:'block'}}>{move.note||({entree:'Entrée',sortie:'Sortie',vente:'Vente',retour:'Retour',ajustement:'Ajustement'}[move.type]||move.type)}</strong><span style={{fontSize:10,color:'var(--muted)'}}>{new Date(move.date).toLocaleString('fr-FR')}</span></div>
+            <div style={{textAlign:'right'}}><strong style={{fontSize:13,color:Number(move.quantite)>0?'#16805D':'#C65D55'}}>{Number(move.quantite)>0?'+':''}{move.quantite}</strong><span style={{display:'block',fontSize:10,color:'var(--muted)'}}>reste {move.stock_apres}</span></div>
+          </div>)}
+        </aside>
+      </div>}
     </div>
   )
 }

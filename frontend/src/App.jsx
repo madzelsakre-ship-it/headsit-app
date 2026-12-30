@@ -10,9 +10,9 @@ import Live from './pages/Live'
 import Rapports from './pages/Rapports'
 
 function PrivateRoute({ children }) {
-  const { user, loading } = useAuth()
+  const { loading } = useAuth()
   if (loading) return <div style={{ padding:40, color:'var(--muted)' }}>Chargement...</div>
-  return user ? children : <Navigate to="/login" replace/>
+  return children
 }
 
 function App() {
@@ -20,8 +20,8 @@ function App() {
     <AuthProvider>
       <BrowserRouter>
         <Routes>
-          <Route path="/login" element={<Login/>}/>
-          <Route path="/register" element={<Register/>}/>
+          <Route path="/login" element={<Navigate to="/" replace/>}/>
+          <Route path="/register" element={<Navigate to="/" replace/>}/>
           <Route path="/" element={<PrivateRoute><Layout/></PrivateRoute>}>
             <Route index element={<Dashboard/>}/>
             <Route path="produits" element={<Produits/>}/>

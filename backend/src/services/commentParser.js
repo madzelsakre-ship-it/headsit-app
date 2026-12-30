@@ -1,5 +1,16 @@
 // src/services/commentParser.js
-// Détecte automatiquement les commandes dans les commentaires live
+// Détecte les codes produits et les intentions d'achat dans les commentaires live
+
+export const normaliserCode = (code) => String(code || '').toUpperCase().replace(/[^A-Z0-9]/g, '')
+
+/**
+ * Extrait un code court (ex. B12) même écrit « B 12 » ou « je prends B12 x2 ».
+ */
+export function extraireCodeProduit(texte) {
+  const compact = String(texte || '').toUpperCase().replace(/[^A-Z0-9]+/g, '')
+  const match = compact.match(/(?:JEPRENDS|JEVEUX|JACHETE|JACHETTE|RESERVE|JELEVEUX|COMMANDE|JEENPRENDS|POURMOI)?([A-Z]{1,4}\d{1,5})/)
+  return match ? normaliserCode(match[1]) : null
+}
 
 /**
  * Mots-clés qui indiquent une intention d'achat
@@ -103,76 +114,44 @@ const QUESTION_REGEX = new RegExp(
  * @returns {Object|null} { est_commande, produit_detecte, quantite, confiance, variante_hint, texte_original }
  */
 export function analyserCommentaire(texte, produits = []) {
-  const t = texte.toLowerCase().trim();
-
-  // Détecter question (pas une commande)
+  const t = String(texte || '').toLowerCase().trim();
   const est_question = KEYWORDS.QUESTION.some((m) => t.includes(m));
-
-  // Détecter intention d'achat avec une regex pour plus de précision
-  const matchAchat = t.match(PURCHASE_REGEX);
-
-  if (!matchAchat) {
-    return { est_commande: false, est_question, texte_original: texte };
-  }
-
-  // Extraire la quantité
+  const codeExtrait = extraireCodeProduit(texte);
   let quantite = 1;
-  // Regex améliorée pour la quantité
-  const matchQte =
-    t.match(
-      /(?:\b|x|\*)(\d+)|(\d+)\s*(?:pièces?|unités?|exemplaires?|fois)/i,
-    ) || t.match(/\+(\d+)/);
-  if (matchQte) {
-    // Utilise le premier groupe de capture non nul
-    quantite =
-      parseInt(
-        matchQte.find((val, i) => i > 0 && val),
-        10,
-      ) || 1;
+  const quantiteMatch = t.match(/(?:\bx\s*|\*\s*|\+)(\d{1,2})\b/i) || t.match(/(\d{1,2})\s*(?:pi�ces?|unit�s?|exemplaires?|fois)\b/i);
+  if (quantiteMatch) quantite = parseInt(quantiteMatch[1], 10);
+  quantite = Math.max(1, Math.min(Number.isFinite(quantite) ? quantite : 1, 99));
+  let produitDetecte = null;
+  let scoreMax = 0;
+  if (codeExtrait) {
+    produitDetecte = produits.find((prod) => normaliserCode(prod.code_live || '') === codeExtrait) || null;
+    if (produitDetecte) scoreMax = 30;
   }
-  quantite = Math.max(1, Math.min(quantite, 99)); // Sécurité
-
-  // Détecter le produit mentionné
-  let produit_detecte = null;
-  let score_max = 0;
-
-  for (const prod of produits) {
-    const nom = prod.nom.toLowerCase();
-    const mots = nom.split(/\s+/);
-    let score = 0;
-
-    // Score basé sur les mots du nom du produit trouvés dans le commentaire
-    for (const mot of mots) {
-      if (mot.length > 3 && t.includes(mot)) score += mot.length;
-    }
-
-    // Nom complet trouvé = bonus
-    if (t.includes(nom)) score += 20;
-
-    // Catégorie mentionnée
-    if (prod.categorie && t.includes(prod.categorie.toLowerCase())) score += 5;
-
-    if (score > score_max) {
-      score_max = score;
-      produit_detecte = prod;
+  if (!produitDetecte) {
+    for (const prod of produits) {
+      const nom = prod.nom.toLowerCase();
+      let score = 0;
+      for (const mot of nom.split(/\s+/)) if (mot.length > 3 && t.includes(mot)) score += mot.length;
+      if (t.includes(nom)) score += 20;
+      if (prod.categorie && t.includes(prod.categorie.toLowerCase())) score += 5;
+      if (score > scoreMax) { scoreMax = score; produitDetecte = prod; }
     }
   }
-
-  // Détecter la variante (couleur, taille)
+  const aUneIntention = Boolean(t.match(PURCHASE_REGEX) || codeExtrait);
+  if (!aUneIntention) return { est_commande: false, est_question, texte_original: texte };
   const couleur = KEYWORDS.COLORS.find((c) => t.includes(c));
-  const taille = KEYWORDS.SIZES.find((s) => new RegExp(`\\b${s}\\b`).test(t));
-
+  const taille = KEYWORDS.SIZES.find((s) => new RegExp(`\b${s}\b`).test(t));
   return {
-    est_commande: true,
-    est_question: false,
-    produit_detecte,
+    est_commande: Boolean(produitDetecte),
+    est_question,
+    code_detecte: codeExtrait,
+    produit_detecte: produitDetecte,
     quantite,
-    variante_hint: [couleur, taille].filter(Boolean).join(" ") || null, // Garde les variantes détectées
-    confiance: Math.min(1, score_max / 30).toFixed(2), // Score de confiance entre 0 et 1
+    variante_hint: [couleur, taille].filter(Boolean).join(' ') || null,
+    confiance: scoreMax >= 30 ? 'haute' : scoreMax >= 20 ? 'moyenne' : 'basse',
     texte_original: texte,
   };
 }
-
 /**
  * Formater une réponse automatique pour le vendeur
  */
@@ -196,3 +175,4 @@ export function genererReponse(analyse, produit) {
 
   return `✅ Commande enregistrée : ${analyse.quantite}x ${produit.nom} = ${(Number(produit.prix) * analyse.quantite).toLocaleString("fr-FR")} FCFA. Envoyez votre adresse ou votre position en MP pour valider la livraison 📍`;
 }
+

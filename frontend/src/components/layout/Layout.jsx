@@ -12,8 +12,8 @@ export default function Layout() {
   const { boutique, logout } = useAuth()
   return (
     <div style={{ display:'flex', minHeight:'100vh' }}>
-      <aside style={{ width:220, background:'var(--surface)', borderRight:'1px solid var(--border)', display:'flex', flexDirection:'column', padding:'20px 0', position:'fixed', top:0, left:0, bottom:0, zIndex:100 }}>
-        <div style={{ padding:'0 20px 20px', borderBottom:'1px solid var(--border)', marginBottom:12 }}>
+      <aside className="headsit-sidebar" style={{ width:220, background:'var(--surface)', borderRight:'1px solid var(--border)', display:'flex', flexDirection:'column', padding:'20px 0', position:'fixed', top:0, left:0, bottom:0, zIndex:100 }}>
+        <div className="headsit-brand" style={{ padding:'0 20px 20px', borderBottom:'1px solid var(--border)', marginBottom:12 }}>
           <div style={{ display:'flex', alignItems:'center', gap:10 }}>
             <div style={{ width:36, height:36, borderRadius:8, background:'var(--accent)', display:'flex', alignItems:'center', justifyContent:'center', color:'#fff', fontWeight:600, fontSize:16 }}>H</div>
             <div>
@@ -30,13 +30,13 @@ export default function Layout() {
             </NavLink>
           ))}
         </nav>
-        <div style={{ padding:'12px 10px', borderTop:'1px solid var(--border)' }}>
+        <div className="headsit-logout" style={{ padding:'12px 10px', borderTop:'1px solid var(--border)' }}>
           <button onClick={logout} style={{ display:'flex', alignItems:'center', gap:10, padding:'9px 12px', borderRadius:8, width:'100%', background:'none', border:'none', color:'var(--muted)', fontSize:13, cursor:'pointer' }}>
             <LogOut size={18}/> Déconnexion
           </button>
         </div>
       </aside>
-      <main style={{ marginLeft:220, flex:1, minHeight:'100vh' }}><Outlet/></main>
+      <main className="headsit-main" style={{ marginLeft:220, flex:1, minHeight:'100vh' }}><Outlet/></main>
     </div>
   )
 }
