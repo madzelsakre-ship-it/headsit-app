@@ -93,34 +93,42 @@ export function AuthProvider({ children }) {
   }
   const register = async (payload) => {
     requireSupabase()
+    if (!payload.nom?.trim()) {
+      throw new Error('Nom complet requis')
+    }
     if (!payload.nom_boutique?.trim()) {
       throw new Error('Nom de boutique requis')
+    }
+    if (String(payload.mot_de_passe || '').length < 8) {
+      throw new Error('Mot de passe minimum 8 caractères')
     }
     const { data, error } = await supabase.auth.signUp({
       email: payload.email,
       password: payload.mot_de_passe,
       options: {
-        data: { display_name: payload.nom.trim() },
+        data: {
+          display_name: payload.nom.trim(),
+          shop_name: payload.nom_boutique.trim(),
+        },
       },
     })
     if (error) throw error
 
-    if (data.user && data.session) {
-      const { data: shop, error: shopError } = await supabase
-        .from('businesses')
-        .insert({
-          name: payload.nom_boutique.trim(),
-          kind: 'SHOP',
-          created_by: data.user.id,
-        })
-        .select()
-        .single()
-      if (shopError) throw shopError
-      await supabase.rpc('switch_preferred_shop', { p_shop_id: shop.id })
-      await loadShops(data.user)
+    if (!data.session) {
+      return {
+        ...data,
+        requires_email_confirmation: true,
+      }
     }
 
-    return data
+    const { data: shopId, error: shopError } = await supabase.rpc(
+      'create_shop_for_current_user',
+      { p_name: payload.nom_boutique.trim() },
+    )
+    if (shopError) throw shopError
+    await supabase.rpc('switch_preferred_shop', { p_shop_id: shopId })
+    await loadShops(data.user)
+    return { ...data, shop_id: shopId }
   }
   const switchShop = async (shopId) => {
     requireSupabase()

@@ -53,13 +53,26 @@ export default function Register() {
   const [form, setForm] = useState({ nom:'', email:'', mot_de_passe:'', nom_boutique:'' })
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
+  const [success, setSuccess] = useState('')
   const updateField = (field) => (e) => setForm(prev => ({ ...prev, [field]: e.target.value }))
 
   const handleSubmit = async (e) => {
-    e.preventDefault(); setLoading(true); setError('')
-    try { await register(form); navigate('/') }
-    catch (err) { setError(err.response?.data?.message || err.message || 'Erreur inscription') }
-    finally { setLoading(false) }
+    e.preventDefault()
+    setLoading(true)
+    setError('')
+    setSuccess('')
+    try {
+      const result = await register(form)
+      if (result?.requires_email_confirmation) {
+        setSuccess('Compte créé. Confirmez votre adresse email avant de vous connecter.')
+        return
+      }
+      navigate('/')
+    } catch (err) {
+      setError(err.response?.data?.message || err.message || 'Erreur inscription')
+    } finally {
+      setLoading(false)
+    }
   }
 
   return (
@@ -67,6 +80,7 @@ export default function Register() {
       title="Créer un compte"
       subtitle="Lancez votre boutique Headsit aujourd'hui"
       error={error}
+      success={success}
       onSubmit={handleSubmit}
     >
       <RegisterField label="Nom complet" name="nom" placeholder="Amina Koné" value={form.nom} onChange={updateField('nom')} />
