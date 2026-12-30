@@ -50,9 +50,6 @@ language plpgsql
 security definer
 set search_path = ''
 as $$
-declare
-  v_shop_id uuid;
-  v_shop_name text;
 begin
   insert into public.profiles (id, display_name)
   values (
@@ -60,18 +57,6 @@ begin
     coalesce(new.raw_user_meta_data->>'display_name', '')
   )
   on conflict (id) do nothing;
-
-  v_shop_name := nullif(trim(coalesce(new.raw_user_meta_data->>'shop_name', '')), '');
-  if v_shop_name is not null then
-    insert into public.businesses (name, kind, created_by)
-    values (v_shop_name, 'SHOP', new.id)
-    returning id into v_shop_id;
-
-    update public.profiles
-    set preferred_shop_id = v_shop_id
-    where id = new.id;
-  end if;
-
   return new;
 end;
 $$;
