@@ -282,3 +282,55 @@ label {
     min-width: 0;
   }
 }
+
+@keyframes headsit-enter {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes headsit-pulse-soft {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: .72; transform: scale(.96); }
+}
+
+@keyframes headsit-skeleton {
+  0% { background-position: 100% 0; }
+  100% { background-position: -100% 0; }
+}
+
+.dashboard-page > *,
+.headsit-main > div,
+.headsit-sidebar nav a {
+  animation: headsit-enter 420ms cubic-bezier(.2,.75,.25,1) both;
+}
+
+.dashboard-page > *:nth-child(2) { animation-delay: 40ms; }
+.dashboard-page > *:nth-child(3) { animation-delay: 80ms; }
+.dashboard-page > *:nth-child(4) { animation-delay: 120ms; }
+.dashboard-page > *:nth-child(5) { animation-delay: 160ms; }
+
+.dashboard-page button,
+.headsit-sidebar nav a,
+.headsit-sidebar button {
+  transition: transform 160ms ease, box-shadow 160ms ease, background 160ms ease, color 160ms ease;
+}
+
+.dashboard-page button:hover,
+.headsit-sidebar nav a:hover {
+  transform: translateY(-1px);
+}
+
+.headsit-skeleton {
+  border-radius: 12px;
+  background: linear-gradient(90deg, #edf0ec 25%, #f7f8f5 50%, #edf0ec 75%);
+  background-size: 200% 100%;
+  animation: headsit-skeleton 1.25s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 1ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 1ms !important;
+  }
+}

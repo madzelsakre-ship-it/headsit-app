@@ -32,6 +32,46 @@ function Metric({ icon: Icon, label, value, detail, color, background, onClick }
   )
 }
 
+function AnimatedMetric({ icon, label, value, detail, color, background, onClick }) {
+  const [displayValue, setDisplayValue] = useState(value)
+
+  useEffect(() => {
+    if (typeof value !== 'number') {
+      setDisplayValue(value)
+      return
+    }
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    if (reducedMotion) {
+      setDisplayValue(value)
+      return
+    }
+    const start = 0
+    const duration = 520
+    const startedAt = performance.now()
+    let frame
+    const animate = (now) => {
+      const progress = Math.min((now - startedAt) / duration, 1)
+      const eased = 1 - Math.pow(1 - progress, 3)
+      setDisplayValue(Math.round(start + (value - start) * eased))
+      if (progress < 1) frame = requestAnimationFrame(animate)
+    }
+    frame = requestAnimationFrame(animate)
+    return () => cancelAnimationFrame(frame)
+  }, [value])
+
+  return (
+    <Metric
+      icon={icon}
+      label={label}
+      value={displayValue}
+      detail={detail}
+      color={color}
+      background={background}
+      onClick={onClick}
+    />
+  )
+}
+
 export default function Dashboard() {
   const { user, boutique } = useAuth()
   const [data, setData] = useState(null)
@@ -118,7 +158,18 @@ export default function Dashboard() {
     loadDashboard().finally(() => setLoading(false))
   }, [boutique?.id])
 
-  if (loading) return <div style={{ padding: 40, color: '#858A83' }}>Chargement du tableau de bord…</div>
+  if (loading) return (
+    <main className="dashboard-page" style={{ minHeight:'100vh', background:'#F6F7F3', padding:'26px 30px 36px' }}>
+      <div className="headsit-skeleton" style={{ width:260, height:48, marginBottom:24 }}/>
+      <div style={{ display:'grid', gridTemplateColumns:'repeat(4,minmax(0,1fr))', gap:12, marginBottom:16 }}>
+        {[0,1,2,3].map((item) => <div key={item} className="headsit-skeleton" style={{ height:132 }}/>)}
+      </div>
+      <div style={{ display:'grid', gridTemplateColumns:'minmax(0,1.7fr) minmax(270px,.8fr)', gap:16 }}>
+        <div className="headsit-skeleton" style={{ height:320 }}/>
+        <div className="headsit-skeleton" style={{ height:320 }}/>
+      </div>
+    </main>
+  )
 
   const total = data?.commandes?.reduce((sum, item) => sum + Number(item.count), 0) || 0
   const pending = data?.commandes?.find((item) => item.statut === 'en_attente')?.count || 0
@@ -144,8 +195,8 @@ export default function Dashboard() {
 
       <section className="dashboard-metrics" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(190px,1fr))', gap: 12, marginBottom: 16 }}>
         <Metric icon={TrendingUp} label="Ventes aujourd’hui" value={fmt(data?.ventes_jour)} detail={`${change >= 0 ? '+' : ''}${change}%`} color="#167B5B" background="#E8F5EF" onClick={() => window.location.href = '/rapports'}/>
-        <Metric icon={ShoppingBag} label="Commandes" value={total} detail={`${pending} à traiter`} color="#4F65C8" background="#EEF1FF" onClick={() => window.location.href = '/commandes'}/>
-        <Metric icon={CircleAlert} label="Alertes de stock" value={data?.alertes_stock || 0} detail={(data?.alertes_stock || 0) ? 'À réapprovisionner' : 'Niveau OK'} color="#B66B18" background="#FFF3DE" onClick={() => window.location.href = '/produits'}/>
+        <AnimatedMetric icon={ShoppingBag} label="Commandes" value={total} detail={`${pending} à traiter`} color="#4F65C8" background="#EEF1FF" onClick={() => window.location.href = '/commandes'}/>
+        <AnimatedMetric icon={CircleAlert} label="Alertes de stock" value={data?.alertes_stock || 0} detail={(data?.alertes_stock || 0) ? 'À réapprovisionner' : 'Niveau OK'} color="#B66B18" background="#FFF3DE" onClick={() => window.location.href = '/produits'}/>
         <Metric icon={Package} label="Ventes hier" value={fmt(data?.ventes_hier)} detail="Journalier" color="#C65D55" background="#FFF0EE"/>
       </section>
 
