@@ -1,147 +1,78 @@
-# 🛍️ Headsit — Application de gestion commerciale
+# Headsit
 
-Application tout-en-un pour petits commerces : stock, commandes, live commerce, dashboard.
+PWA React/Vite pour le Live Shopping TikTok, avec Supabase Auth, PostgreSQL, RLS et Edge Functions.
 
-## 🏗️ Structure du projet
+## Structure
 
+```text
+frontend/          PWA React
+supabase/migrations/ PostgreSQL, RLS et RPC
+supabase/functions/  Paiements, exports et notifications
 ```
-headsit/
-├── backend/    → API Node.js + Express + PostgreSQL + Socket.io
-└── frontend/   → Interface React + Vite
-```
 
----
+## Prerequis
 
-## ⚡ Démarrage rapide (5 étapes)
+- Node.js 20+
+- Supabase CLI
+- Compte Supabase relie au projet Headsit
 
-### Prérequis
-- Node.js 18+ → https://nodejs.org
-- PostgreSQL 14+ → https://postgresql.org
-- VS Code → https://code.visualstudio.com
+## Configuration locale
 
----
-
-### Étape 1 — Ouvrir dans VS Code
 ```bash
-# Ouvrir le dossier headsit dans VS Code
-code .
-```
-
-### Étape 2 — Installer PostgreSQL et créer la base
-```bash
-# Sur Ubuntu/Mac
-createdb headsit
-
-# Créer les tables
-psql -d headsit -f backend/schema.sql
-```
-
-### Étape 3 — Configurer le backend
-```bash
-cd backend
-cp .env.example .env
-```
-Éditer `.env` :
-```
-PORT=3000
-DATABASE_URL=postgresql://postgres:VOTRE_MOT_DE_PASSE@localhost:5432/headsit
-JWT_SECRET=headsit_secret_super_long_2026
-JWT_EXPIRES_IN=7d
-NODE_ENV=development
-```
-
-En développement, l'application s'ouvre sans compte sur des données fictives en mémoire (réinitialisées au redémarrage du backend). Définir `DEMO_MODE=false` pour désactiver l'accès invité. Celui-ci est automatiquement refusé lorsque `NODE_ENV=production`.
-
-### Étape 4 — Lancer le backend
-```bash
-cd backend
-npm install
-npm run dev
-# ✅ API disponible sur http://localhost:3000
-# Tester : http://localhost:3000/api/health
-```
-
-### Étape 5 — Lancer le frontend
-```bash
-# Nouveau terminal
 cd frontend
+cp .env.example .env.local
 npm install
 npm run dev
-# ✅ App disponible sur http://localhost:5173
 ```
 
----
+Renseigner uniquement les valeurs publiques dans `.env.local`:
 
-## 🧪 Tester l'application
+- `VITE_SUPABASE_URL`
+- `VITE_SUPABASE_ANON_KEY`
 
-1. Ouvrir http://localhost:5173
-2. Utiliser les produits et commandes fictifs de Boutique Amina.
-3. Lancer « Voir la simulation » dans le bandeau du Dashboard pour observer un réassort, une commande multi-articles et son passage jusqu'à la livraison.
-4. Dans Produits, utiliser les boutons +/− pour enregistrer une entrée ou une sortie et ouvrir l'historique.
-5. Dans Commandes, créer une commande : les quantités sont contrôlées et le stock diminue à la validation.
-6. Tester le Live avec le simulateur de commentaires intégré.
+Les clefs privees des fournisseurs ne doivent jamais etre placees dans `.env.local`.
 
-Sur une base PostgreSQL déjà créée, appliquer aussi la migration de la Phase 2 :
+## Base Supabase
+
+Les migrations sont appliquees avec:
+
 ```bash
-psql -d headsit -f backend/migrations/20261230_phase2_stock_orders.sql
+npx supabase db push --remote
 ```
 
----
+Verifier l'historique:
 
-## 📡 Routes API disponibles
-
-| Méthode | Route | Description |
-|---|---|---|
-| POST | /api/auth/register | Créer un compte |
-| POST | /api/auth/login | Connexion |
-| GET | /api/produits | Lister les produits |
-| POST | /api/produits | Créer un produit |
-| PUT | /api/produits/:id | Modifier un produit |
-| DELETE | /api/produits/:id | Supprimer un produit |
-| GET | /api/commandes | Lister les commandes |
-| POST | /api/commandes | Créer une commande |
-| PATCH | /api/commandes/:id/statut | Changer le statut |
-| GET | /api/dashboard | Stats du dashboard |
-| POST | /api/live/demarrer | Démarrer un live |
-| POST | /api/live/:id/terminer | Terminer un live |
-| GET | /api/live/historique | Historique des lives |
-| POST | /api/webhooks/simuler | Simuler un commentaire |
-
----
-
-## 🔧 Extensions VS Code recommandées
-
-Installer ces extensions pour le développement :
-- **ESLint** — Vérification du code
-- **Prettier** — Formatage automatique
-- **Thunder Client** — Tester les API (comme Postman)
-- **GitLens** — Gestion Git avancée
-- **PostgreSQL** (par Chris Kolkman) — Voir la base de données
-
----
-
-## 📋 Ce qui reste à faire (pour l'associé)
-
-- [ ] Export PDF et Excel des rapports
-- [ ] Intégration Mobile Money (Orange Money, MTN, Wave)
-- [ ] Connexion réelle TikTok Live (OAuth/API)
-- [ ] Notifications SMS/WhatsApp aux clients
-- [ ] Mode hors-ligne (PWA)
-- [ ] Application mobile React Native
-- [ ] Multi-boutiques par utilisateur
-
----
-
-## 🏛️ Architecture
-
-```
-Frontend React (port 5173)
-        ↓ proxy /api
-Backend Express (port 3000)
-        ↓
-PostgreSQL (port 5432)
-        +
-Socket.io (temps réel live)
+```bash
+npx supabase migration list --remote
 ```
 
-Développé avec ❤️ — Stack: React, Node.js, Express, PostgreSQL, Socket.io
+## Edge Functions
+
+```bash
+npx supabase functions deploy initiate-payment --remote=<project-ref> --yes
+npx supabase functions deploy payment-webhook --remote=<project-ref> --yes
+npx supabase functions deploy export-report --remote=<project-ref> --yes
+npx supabase functions deploy send-notification --remote=<project-ref> --yes
+```
+
+## Secrets fournisseurs
+
+Secrets attendus:
+
+- `CINETPAY_API_KEY`
+- `CINETPAY_SITE_ID`
+- `WAVE_SECRET_KEY`
+- `TWILIO_ACCOUNT_SID`
+- `TWILIO_AUTH_TOKEN`
+- `TWILIO_SMS_FROM`
+- `TWILIO_WHATSAPP_FROM`
+
+Configurer les secrets depuis la dashboard Supabase ou via `npx supabase secrets set`.
+
+## Restrictions
+
+- Aucun mode demo ou donnees fictives en production.
+- Authentification obligatoire.
+- Isolation par boutique via RLS.
+- Les commandes Live doivent etre rattachees a une session TikTok ouverte.
+- Aucun webhook Facebook ou Instagram.

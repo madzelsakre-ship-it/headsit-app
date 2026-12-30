@@ -1,9 +1,9 @@
 import { useState, useEffect, useRef } from 'react'
 import { io } from 'socket.io-client'
 import { Radio, Users, ShoppingBag, TrendingUp, Send, CheckCircle, HelpCircle, Zap } from 'lucide-react'
-import api from '../services/api'
 import { useAuth } from '../context/AuthContext'
 import { closeLiveSession, getOpenLiveSession, listLiveSessions, openLiveSession } from '../services/supabaseData'
+import { listShopProducts } from '../services/supabaseData'
 import Button from '../components/ui/Button'
 import Badge from '../components/ui/Badge'
 
@@ -33,7 +33,7 @@ export default function Live() {
     listLiveSessions(boutique.id).then((sessions) => {
       setHistorique(sessions.filter((session) => session.status === 'FERME'))
     }).catch(() => {})
-    api.get('/produits').then(r => setProduits(r.data || []))
+    listShopProducts(boutique.id).then(setProduits).catch(() => setProduits([]))
 
     socketRef.current = io(window.location.origin)
     socketRef.current.on('commentaire', (c) => {
@@ -84,10 +84,15 @@ export default function Live() {
 
   const envoyerTest = async () => {
     if (!testCommentaire.trim() || !liveActif) return
-    try {
-      await api.post('/webhooks/simuler', { boutique_id: liveActif.boutique_id, texte: testCommentaire, auteur: 'Client Test' })
-      setTestCommentaire('')
-    } catch (err) { console.error(err) }
+    socketRef.current?.emit('nouveau_commentaire', {
+      live_id: liveActif.id,
+      commentaire: {
+        auteur: 'Saisie manuelle',
+        texte: testCommentaire.trim(),
+        plateforme: 'tiktok',
+      },
+    })
+    setTestCommentaire('')
   }
 
   const fmtTimer = (s) => `${String(Math.floor(s/3600)).padStart(2,'0')}:${String(Math.floor((s%3600)/60)).padStart(2,'0')}:${String(s%60).padStart(2,'0')}`

@@ -1,7 +1,6 @@
 import { useState, useEffect } from 'react'
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, LineChart, Line, CartesianGrid, PieChart, Pie, Cell } from 'recharts'
 import { Download, FileSpreadsheet, FileText } from 'lucide-react'
-import api from '../services/api'
 import { useAuth } from '../context/AuthContext'
 import { supabase } from '../services/supabase'
 
@@ -23,7 +22,43 @@ export default function Rapports() {
 
   const charger = () => {
     setLoading(true)
-    api.get('/dashboard').then(r => setData(r.data)).finally(() => setLoading(false))
+    if (!boutique?.id) {
+      setData(null)
+      setLoading(false)
+      return
+    }
+    Promise.all([
+      supabase
+        .from('orders')
+        .select('status,total,created_at')
+        .eq('shop_id', boutique.id)
+        .gte('created_at', `${debut}T00:00:00.000Z`)
+        .lte('created_at', `${fin}T23:59:59.999Z`)
+        .neq('status', 'ANNULEE'),
+      supabase
+        .from('business_stock')
+        .select('quantity,low_stock_threshold')
+        .eq('business_id', boutique.id),
+    ]).then(([ordersResult, stockResult]) => {
+      if (ordersResult.error) throw ordersResult.error
+      if (stockResult.error) throw stockResult.error
+      const evolutionMap = new Map()
+      const statusMap = new Map()
+      for (const order of ordersResult.data || []) {
+        const day = order.created_at.slice(0, 10)
+        evolutionMap.set(day, (evolutionMap.get(day) || 0) + Number(order.total || 0))
+        const status = String(order.status).toLowerCase()
+        statusMap.set(status, (statusMap.get(status) || 0) + 1)
+      }
+      setData({
+        evolution_7j: Array.from(evolutionMap.entries())
+          .sort(([a], [b]) => a.localeCompare(b))
+          .map(([jour, total]) => ({ jour, total })),
+        commandes: Array.from(statusMap.entries()).map(([statut, count]) => ({ statut, count })),
+        alertes_stock: (stockResult.data || []).filter((row) => Number(row.quantity) <= Number(row.low_stock_threshold)).length,
+      })
+    }).catch((err) => alert(err.message || 'Erreur de chargement'))
+      .finally(() => setLoading(false))
   }
 
   const exporter = async (format) => {

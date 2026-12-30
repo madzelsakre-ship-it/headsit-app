@@ -1,6 +1,14 @@
 import { useState, useEffect, useRef } from 'react'
 import { Plus, Minus, Search, Edit, Trash2, AlertTriangle, Mic, Calculator, History } from 'lucide-react'
-import api from '../services/api'
+import { useAuth } from '../context/AuthContext'
+import {
+  adjustShopStock,
+  createShopProduct,
+  deleteShopProduct,
+  listShopProducts,
+  listShopStockMovements,
+  updateShopProduct,
+} from '../services/supabaseData'
 import Badge from '../components/ui/Badge'
 import Button from '../components/ui/Button'
 
@@ -18,7 +26,7 @@ const CATEGORY_COLOR = {
   Divers: '#F5F3FF',
 }
 
-function Modal({ produit, onClose, onSave }) {
+function Modal({ produit, onClose, onSave, shopId }) {
   const defaultForm = { nom: '', prix: '', stock_total: '', stock_alerte: '5', categorie: '', photo: '' }
   const [form, setForm] = useState(produit || defaultForm)
   const [loading, setLoading] = useState(false)
@@ -91,8 +99,29 @@ function Modal({ produit, onClose, onSave }) {
   const submit = async (e) => {
     e.preventDefault(); setLoading(true)
     try {
-      if (produit?.id) await api.put(`/produits/${produit.id}`, form)
-      else await api.post('/produits', form)
+      if (!shopId) throw new Error('Sélectionnez une boutique.')
+      if (produit?.id) {
+        await updateShopProduct({
+          shopId,
+          productId: produit.id,
+          name: form.nom.trim(),
+          price: Number(form.prix),
+          stock: Number(form.stock_total || 0),
+          alertThreshold: Number(form.stock_alerte || 5),
+          category: form.categorie,
+          photoUrl: form.photo,
+        })
+      } else {
+        await createShopProduct({
+          shopId,
+          name: form.nom.trim(),
+          price: Number(form.prix),
+          initialStock: Number(form.stock_total || 0),
+          alertThreshold: Number(form.stock_alerte || 5),
+          category: form.categorie,
+          photoUrl: form.photo,
+        })
+      }
       onSave()
     } catch (err) { alert(err.response?.data?.message || 'Erreur') }
     finally { setLoading(false) }
@@ -163,6 +192,7 @@ function Modal({ produit, onClose, onSave }) {
 }
 
 export default function Produits() {
+  const { boutique } = useAuth()
   const [produits, setProduits] = useState([])
   const [loading, setLoading] = useState(true)
   const [search, setSearch] = useState('')
@@ -171,12 +201,32 @@ export default function Produits() {
   const [mouvements, setMouvements] = useState([])
   const [feedback, setFeedback] = useState('')
 
-  const load = () => api.get('/produits').then(r => { setProduits(r.data); setLoading(false) }).catch(() => setLoading(false))
-  useEffect(() => { load() }, [])
+  const load = async () => {
+    if (!boutique?.id) {
+      setProduits([])
+      setLoading(false)
+      return
+    }
+    setLoading(true)
+    try {
+      setProduits(await listShopProducts(boutique.id))
+    } catch (err) {
+      setFeedback(err.message || 'Impossible de charger les produits.')
+    } finally {
+      setLoading(false)
+    }
+  }
+  useEffect(() => { load() }, [boutique?.id])
 
   const ajusterStock = async (produit, delta) => {
     try {
-      await api.post(`/produits/${produit.id}/stock`, { delta, note: delta > 0 ? 'Réassort rapide' : 'Sortie rapide' })
+      await adjustShopStock({
+        shopId: boutique.id,
+        productId: produit.id,
+        delta,
+        note: delta > 0 ? 'Réassort rapide' : 'Sortie rapide',
+        alertThreshold: Number(produit.stock_alerte || 5),
+      })
       if (navigator.vibrate) navigator.vibrate(20)
       setFeedback(`${produit.nom} : stock ${delta > 0 ? 'augmenté' : 'diminué'} de ${Math.abs(delta)}.`)
       load()
@@ -188,8 +238,7 @@ export default function Produits() {
   const voirMouvements = async (produit) => {
     setHistoriqueProduit(produit)
     try {
-      const { data } = await api.get(`/produits/${produit.id}/mouvements`)
-      setMouvements(data || [])
+      setMouvements(await listShopStockMovements(boutique.id, produit.id))
     } catch (err) {
       setMouvements([])
       setFeedback('Impossible de charger l’historique de stock.')
@@ -198,7 +247,12 @@ export default function Produits() {
 
   const supprimer = async (id) => {
     if (!confirm('Supprimer ce produit ?')) return
-    await api.delete(`/produits/${id}`); load()
+    try {
+      await deleteShopProduct(boutique.id, id)
+      await load()
+    } catch (err) {
+      setFeedback(err.message || 'Suppression impossible.')
+    }
   }
 
   const filtered = produits.filter(p => p.nom.toLowerCase().includes(search.toLowerCase()))
@@ -294,14 +348,14 @@ export default function Produits() {
           </table>
         </div>
       )}
-      {modal !== null && <Modal produit={modal} onClose={() => setModal(null)} onSave={() => { setModal(null); load() }} />}
+      {modal !== null && <Modal produit={modal} shopId={boutique?.id} onClose={() => setModal(null)} onSave={() => { setModal(null); load() }} />}
       {historiqueProduit && <div onClick={() => setHistoriqueProduit(null)} style={{ position:'fixed',inset:0,zIndex:1100,background:'rgba(10,20,15,.45)',display:'flex',justifyContent:'flex-end' }}>
         <aside onClick={event=>event.stopPropagation()} style={{ width:420,maxWidth:'92vw',height:'100%',overflow:'auto',background:'var(--surface)',padding:22,boxShadow:'-12px 0 40px rgba(0,0,0,.12)' }}>
           <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:4}}><h2 style={{fontSize:17}}>Mouvements de stock</h2><button onClick={()=>setHistoriqueProduit(null)} style={{border:0,background:'transparent',fontSize:22,color:'var(--muted)'}}>×</button></div>
           <p style={{fontSize:12,color:'var(--muted)',marginBottom:18}}>{historiqueProduit.nom} · {historiqueProduit.code_live}</p>
           {mouvements.length===0?<p style={{padding:18,textAlign:'center',color:'var(--muted)',fontSize:12}}>Aucun mouvement enregistré</p>:mouvements.map((move,index)=><div key={move.id||index} style={{display:'flex',justifyContent:'space-between',gap:12,padding:'12px 0',borderBottom:'1px solid var(--border)'}}>
-            <div><strong style={{fontSize:12,display:'block'}}>{move.note||({entree:'Entrée',sortie:'Sortie',vente:'Vente',retour:'Retour',ajustement:'Ajustement'}[move.type]||move.type)}</strong><span style={{fontSize:10,color:'var(--muted)'}}>{new Date(move.date).toLocaleString('fr-FR')}</span></div>
-            <div style={{textAlign:'right'}}><strong style={{fontSize:13,color:Number(move.quantite)>0?'#16805D':'#C65D55'}}>{Number(move.quantite)>0?'+':''}{move.quantite}</strong><span style={{display:'block',fontSize:10,color:'var(--muted)'}}>reste {move.stock_apres}</span></div>
+            <div><strong style={{fontSize:12,display:'block'}}>{move.note||({ENTREE:'Entrée',SORTIE:'Sortie',VENTE:'Vente',RETOUR:'Retour',AJUSTEMENT:'Ajustement'}[move.kind]||move.kind)}</strong><span style={{fontSize:10,color:'var(--muted)'}}>{new Date(move.created_at).toLocaleString('fr-FR')}</span></div>
+            <div style={{textAlign:'right'}}><strong style={{fontSize:13,color:Number(move.quantity_delta)>0?'#16805D':'#C65D55'}}>{Number(move.quantity_delta)>0?'+':''}{move.quantity_delta}</strong></div>
           </div>)}
         </aside>
       </div>}

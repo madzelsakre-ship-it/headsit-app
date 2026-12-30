@@ -2,8 +2,8 @@
 import { useEffect, useState } from 'react'
 import { Area, AreaChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { ArrowUpRight, Bell, ChevronRight, CircleAlert, Package, Radio, ShoppingBag, TrendingUp } from 'lucide-react'
-import api from '../services/api'
 import { useAuth } from '../context/AuthContext'
+import { supabase } from '../services/supabase'
 
 const fmt = (value) => Number(value || 0).toLocaleString('fr-FR') + ' F'
 const states = {
@@ -38,14 +38,85 @@ export default function Dashboard() {
   const [commandes, setCommandes] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
-  const loadDashboard = () => Promise.all([api.get('/dashboard'), api.get('/commandes?limit=6')])
-      .then(([dashboard, orders]) => {
-        setData(dashboard.data)
-        setCommandes(orders.data || [])
-      })
-      .catch(() => setError('Impossible de charger les données du tableau de bord. Réessayez dans un instant.'))
+  const loadDashboard = async () => {
+    if (!boutique?.id) {
+      setData(null)
+      setCommandes([])
+      return
+    }
+    const today = new Date()
+    const todayPrefix = today.toISOString().slice(0, 10)
+    const yesterday = new Date(today)
+    yesterday.setDate(yesterday.getDate() - 1)
+    const yesterdayPrefix = yesterday.toISOString().slice(0, 10)
 
-  useEffect(() => { loadDashboard().finally(() => setLoading(false)) }, [])
+    try {
+      const [ordersResult, stockResult, evolutionResult] = await Promise.all([
+        supabase
+          .from('orders')
+          .select('*')
+          .eq('shop_id', boutique.id)
+          .order('created_at', { ascending: false })
+          .limit(100),
+        supabase
+          .from('business_stock')
+          .select('quantity,low_stock_threshold')
+          .eq('business_id', boutique.id),
+        supabase
+          .from('orders')
+          .select('created_at,total,status')
+          .eq('shop_id', boutique.id)
+          .neq('status', 'ANNULEE')
+          .gte('created_at', new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString()),
+      ])
+      if (ordersResult.error) throw ordersResult.error
+      if (stockResult.error) throw stockResult.error
+      if (evolutionResult.error) throw evolutionResult.error
+
+      const allOrders = ordersResult.data || []
+      const todayOrders = allOrders.filter((order) => order.created_at?.slice(0, 10) === todayPrefix && order.status !== 'ANNULEE')
+      const yesterdayOrders = allOrders.filter((order) => order.created_at?.slice(0, 10) === yesterdayPrefix && order.status !== 'ANNULEE')
+      const statusCounts = allOrders.reduce((result, order) => {
+        const key = String(order.status).toLowerCase()
+        result[key] = (result[key] || 0) + 1
+        return result
+      }, {})
+      const evolutionMap = new Map()
+      for (const order of evolutionResult.data || []) {
+        const day = order.created_at.slice(0, 10)
+        evolutionMap.set(day, (evolutionMap.get(day) || 0) + Number(order.total || 0))
+      }
+      const evolution = Array.from({ length: 7 }, (_, index) => {
+        const date = new Date(today)
+        date.setDate(date.getDate() - (6 - index))
+        const day = date.toISOString().slice(0, 10)
+        return { jour: day, total: evolutionMap.get(day) || 0 }
+      })
+
+      setData({
+        ventes_jour: todayOrders.reduce((sum, order) => sum + Number(order.total || 0), 0),
+        ventes_hier: yesterdayOrders.reduce((sum, order) => sum + Number(order.total || 0), 0),
+        commandes: Object.entries(statusCounts).map(([statut, count]) => ({ statut, count })),
+        alertes_stock: (stockResult.data || []).filter((row) => Number(row.quantity) <= Number(row.low_stock_threshold)).length,
+        evolution_7j: evolution,
+      })
+      setCommandes(allOrders.slice(0, 6).map((order) => ({
+        ...order,
+        client_nom: order.customer_name,
+        date: order.created_at,
+        live_id: order.live_session_id,
+        total: order.total,
+        statut: String(order.status).toLowerCase(),
+      })))
+    } catch (err) {
+      setError(err.message || 'Impossible de charger les données du tableau de bord.')
+    }
+  }
+
+  useEffect(() => {
+    setLoading(true)
+    loadDashboard().finally(() => setLoading(false))
+  }, [boutique?.id])
 
   if (loading) return <div style={{ padding: 40, color: '#858A83' }}>Chargement du tableau de bord…</div>
 

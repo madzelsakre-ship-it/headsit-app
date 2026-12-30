@@ -1,6 +1,5 @@
 import { createContext, useContext, useState, useEffect } from 'react'
 import { supabase } from '../services/supabase'
-import api from '../services/api'
 import { configureOfflineSync } from '../offline/offlineSync'
 const AuthContext = createContext()
 export const useAuth = () => useContext(AuthContext)
@@ -80,7 +79,7 @@ export function AuthProvider({ children }) {
     }
   }, [])
   useEffect(() => {
-    configureOfflineSync(api, user?.id, boutique?.id)
+    configureOfflineSync(null, user?.id, boutique?.id)
   }, [user?.id, boutique?.id])
   const login = async (email, mot_de_passe) => {
     requireSupabase()
