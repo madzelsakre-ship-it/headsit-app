@@ -2,11 +2,14 @@ import { useState, useEffect } from 'react'
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, LineChart, Line, CartesianGrid, PieChart, Pie, Cell } from 'recharts'
 import { Download, FileSpreadsheet, FileText } from 'lucide-react'
 import api from '../services/api'
+import { useAuth } from '../context/AuthContext'
+import { supabase } from '../services/supabase'
 
 const fmt = (n) => Number(n || 0).toLocaleString('fr-FR') + ' F'
 const COLORS = ['#1D9E75', '#185FA5', '#BA7517', '#993C1D']
 
 export default function Rapports() {
+  const { boutique } = useAuth()
   const [data, setData] = useState(null)
   const [debut, setDebut] = useState(() => {
     const d = new Date(); d.setDate(d.getDate() - 30)
@@ -26,9 +29,27 @@ export default function Rapports() {
   const exporter = async (format) => {
     setExporting(format)
     try {
-      const token = localStorage.getItem('headsit_token')
-      const url = `/api/export/${format}?debut=${debut}&fin=${fin}`
-      const res = await fetch(url, { headers: { Authorization: `Bearer ${token}` } })
+      if (!boutique?.id) throw new Error('Sélectionnez une boutique.')
+      const { data: sessionData } = await supabase.auth.getSession()
+      const token = sessionData.session?.access_token
+      if (!token) throw new Error('Session expirée.')
+      const projectUrl = import.meta.env.VITE_SUPABASE_URL
+      const res = await fetch(`${projectUrl}/functions/v1/export-report`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${token}`,
+          apikey: import.meta.env.VITE_SUPABASE_ANON_KEY,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          shop_id: boutique.id,
+          format: format === 'excel' ? 'XLSX' : 'PDF',
+          debut,
+          fin,
+          live_session_id: null,
+        }),
+      })
+      if (!res.ok) throw new Error(await res.text())
       const blob = await res.blob()
       const a = document.createElement('a')
       a.href = URL.createObjectURL(blob)

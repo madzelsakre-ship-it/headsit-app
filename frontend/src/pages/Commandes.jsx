@@ -4,7 +4,7 @@ import Badge from '../components/ui/Badge'
 import Button from '../components/ui/Button'
 import { useAuth } from '../context/AuthContext'
 import { supabase } from '../services/supabase'
-import { getOpenLiveSession } from '../services/supabaseData'
+import { getOpenLiveSession, initiateMobileMoneyPayment, queueHeadsitNotification, sendHeadsitNotification } from '../services/supabaseData'
 
 const fmt = (n) => Number(n || 0).toLocaleString('fr-FR') + ' F'
 const statusColor = { en_attente:'amber', en_attente_dm:'amber', confirmee:'blue', payee:'blue', en_cours_livraison:'blue', livree:'green', annulee:'coral' }
@@ -183,6 +183,56 @@ export default function Commandes() {
     }
   }
 
+  const initierPaiement = async (order) => {
+    if (!boutique?.id) return
+    const providerName = window.prompt('Fournisseur Mobile Money : wave, orange ou mtn', 'wave')
+    if (!providerName) return
+    const provider = providerName.trim().toLowerCase() === 'orange' ? 'ORANGE_MONEY'
+      : providerName.trim().toLowerCase() === 'mtn' ? 'MTN'
+        : 'WAVE'
+    try {
+      setFeedback('Initialisation du paiement…')
+      const origin = window.location.origin
+      const payment = await initiateMobileMoneyPayment({
+        shopId: boutique.id,
+        orderId: order.id,
+        provider,
+        idempotencyKey: crypto.randomUUID(),
+        notifyUrl: `${origin}/functions/v1/payment-webhook`,
+        returnUrl: `${origin}/commandes?paiement=success`,
+        successUrl: `${origin}/commandes?paiement=success&cmd=${order.id}`,
+        errorUrl: `${origin}/commandes?paiement=echec`,
+      })
+      if (payment?.checkout_url) window.location.assign(payment.checkout_url)
+      else setFeedback('Lien de paiement indisponible.')
+    } catch (err) {
+      setFeedback(err.message || 'Initialisation du paiement impossible.')
+    }
+  }
+
+  const notifierClient = async (order, channel) => {
+    if (!boutique?.id || !order.client_tel) {
+      setFeedback('Téléphone du client requis.')
+      return
+    }
+    try {
+      setFeedback('Envoi de la notification…')
+      const notificationId = await queueHeadsitNotification({
+        shopId: boutique.id,
+        orderId: order.id,
+        channel,
+        recipientPhone: order.client_tel,
+        templateKey: 'ORDER_CONFIRMATION',
+        payload: { message: `Headsit: votre commande ${String(order.id).slice(-6).toUpperCase()} est enregistrée. Merci.` },
+        requestKey: crypto.randomUUID(),
+      })
+      await sendHeadsitNotification(notificationId)
+      setFeedback(`Notification ${channel === 'WHATSAPP' ? 'WhatsApp' : 'SMS'} envoyée.`)
+    } catch (err) {
+      setFeedback(err.message || 'Notification impossible.')
+    }
+  }
+
   const openNewOrder = () => {
     setClient({nom:'',telephone:'',zone:'',adresse:''})
     setRequestKey(crypto.randomUUID())
@@ -214,7 +264,12 @@ export default function Commandes() {
             <td style={{padding:'12px 14px',color:'var(--muted)'}}>{order.lignes?.filter(line=>line.produit).map((line,index)=><div key={index}>{line.produit} × {line.quantite}</div>)}</td>
             <td style={{padding:'12px 14px',fontWeight:700,color:'var(--accent-dark)'}}>{fmt(order.total)}</td>
             <td style={{padding:'12px 14px'}}><Badge label={statusLabel[order.statut]||order.statut} color={statusColor[order.statut]||'gray'}/></td>
-            <td style={{padding:'12px 14px'}}>{(nextStatuses[order.statut]||[]).length?<select aria-label={`Changer le statut de la commande ${String(order.id).slice(-5)}`} value="" onChange={(event)=>changerStatut(order,event.target.value)} style={{fontSize:10,padding:'6px 8px',borderRadius:7,border:'1px solid var(--border)',background:'var(--bg)',color:'var(--text)'}}><option value="">Choisir…</option>{nextStatuses[order.statut].map(next=><option key={next} value={next}>{statusLabel[next]}</option>)}</select>:<span style={{color:'var(--muted)',fontSize:10}}>Terminée</span>}</td>
+            <td style={{padding:'12px 14px',display:'flex',gap:6,alignItems:'center'}}>
+              {(nextStatuses[order.statut]||[]).length?<select aria-label={`Changer le statut de la commande ${String(order.id).slice(-5)}`} value="" onChange={(event)=>changerStatut(order,event.target.value)} style={{fontSize:10,padding:'6px 8px',borderRadius:7,border:'1px solid var(--border)',background:'var(--bg)',color:'var(--text)'}}><option value="">Choisir…</option>{nextStatuses[order.statut].map(next=><option key={next} value={next}>{statusLabel[next]}</option>)}</select>:<span style={{color:'var(--muted)',fontSize:10}}>Terminée</span>}
+              {order.statut === 'en_attente' && <button type="button" onClick={()=>initierPaiement(order)} style={{fontSize:10,padding:'6px 8px',borderRadius:7,border:'1px solid var(--accent)',background:'var(--accent-light)',color:'var(--accent-dark)',cursor:'pointer'}}>Payer</button>}
+              {order.client_tel && <button type="button" onClick={()=>notifierClient(order,'SMS')} style={{fontSize:10,padding:'6px 8px',borderRadius:7,border:'1px solid var(--border)',background:'var(--bg)',cursor:'pointer'}}>SMS</button>}
+              {order.client_tel && <button type="button" onClick={()=>notifierClient(order,'WHATSAPP')} style={{fontSize:10,padding:'6px 8px',borderRadius:7,border:'1px solid var(--border)',background:'var(--bg)',cursor:'pointer'}}>WhatsApp</button>}
+            </td>
           </tr>)}{commandes.length===0&&<tr><td colSpan={7} style={{padding:28,textAlign:'center',color:'var(--muted)'}}>Aucune commande dans cette vue</td></tr>}</tbody>
         </table>}
       </div>
