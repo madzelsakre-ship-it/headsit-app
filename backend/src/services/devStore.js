@@ -255,7 +255,6 @@ export const devStore = {
         state.stockMovements.unshift({
           id: crypto.randomUUID(),
           boutique_id: boutiqueId,
-          request_key: payload.request_key || crypto.randomUUID(),
           produit_id: line.product.id,
           produit: line.product.nom,
           code_live: line.product.code_live,
@@ -270,6 +269,7 @@ export const devStore = {
     const command = {
       id: crypto.randomUUID(),
       boutique_id: boutiqueId,
+      request_key: payload.request_key || crypto.randomUUID(),
       client_nom: payload.client_nom || 'Client',
       client_tel: payload.client_tel || '',
       statut: payload.statut || 'en_attente',
