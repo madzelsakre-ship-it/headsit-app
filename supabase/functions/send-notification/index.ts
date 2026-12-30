@@ -18,6 +18,14 @@ Deno.serve(async (req) => {
   const body = await req.json()
   const notificationId = body.notification_id as string
   if (!notificationId) return Response.json({ error: 'notification_id required' }, { status: 400, headers: corsHeaders })
+  const authHeader = req.headers.get('Authorization')
+  if (!authHeader) return Response.json({ error: 'Authentication required' }, { status: 401, headers: corsHeaders })
+  const supabase = createClient(supabaseUrl, serviceRoleKey)
+  const accessToken = authHeader.replace(/^Bearer\s+/i, '')
+  const { data: authData, error: authError } = await supabase.auth.getUser(accessToken)
+  if (authError || !authData.user) {
+    return Response.json({ error: 'Invalid session' }, { status: 401, headers: corsHeaders })
+  }
 
   const accountSid = Deno.env.get('TWILIO_ACCOUNT_SID')
   const authToken = Deno.env.get('TWILIO_AUTH_TOKEN')
@@ -27,7 +35,6 @@ Deno.serve(async (req) => {
     return Response.json({ error: 'Notification provider is not configured' }, { status: 503, headers: corsHeaders })
   }
 
-  const supabase = createClient(supabaseUrl, serviceRoleKey)
   const { data: notification, error } = await supabase
     .from('notifications')
     .select('*')
@@ -36,6 +43,16 @@ Deno.serve(async (req) => {
 
   if (error || !notification) {
     return Response.json({ error: 'Notification not found' }, { status: 404, headers: corsHeaders })
+  }
+  const { data: membership, error: membershipError } = await supabase
+    .from('business_members')
+    .select('role,active')
+    .eq('business_id', notification.shop_id)
+    .eq('user_id', authData.user.id)
+    .eq('active', true)
+    .maybeSingle()
+  if (membershipError || !membership) {
+    return Response.json({ error: 'Shop access denied' }, { status: 403, headers: corsHeaders })
   }
   if (notification.status !== 'QUEUED') {
     return Response.json(notification, { status: 200, headers: corsHeaders })

@@ -26,6 +26,11 @@ Deno.serve(async (req) => {
   }
 
   const supabase = createClient(supabaseUrl, serviceRoleKey)
+  const accessToken = authHeader.replace(/^Bearer\s+/i, '')
+  const { data: authData, error: authError } = await supabase.auth.getUser(accessToken)
+  if (authError || !authData.user) {
+    return Response.json({ error: 'Invalid session' }, { status: 401, headers: corsHeaders })
+  }
   const body = await req.json()
   const shopId = body.shop_id as string
   const orderId = body.order_id as string
@@ -34,6 +39,21 @@ Deno.serve(async (req) => {
 
   if (!shopId || !orderId || !['WAVE', 'ORANGE_MONEY', 'MTN'].includes(provider) || !idempotencyKey) {
     return Response.json({ error: 'shop_id, order_id, provider and idempotency_key required' }, { status: 400, headers: corsHeaders })
+  }
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(idempotencyKey)) {
+    return Response.json({ error: 'Invalid idempotency_key UUID' }, { status: 400, headers: corsHeaders })
+  }
+
+  const { data: membership, error: membershipError } = await supabase
+    .from('business_members')
+    .select('role,active')
+    .eq('business_id', shopId)
+    .eq('user_id', authData.user.id)
+    .eq('active', true)
+    .maybeSingle()
+
+  if (membershipError || !membership) {
+    return Response.json({ error: 'Shop access denied' }, { status: 403, headers: corsHeaders })
   }
 
   const { data: order, error: orderError } = await supabase
@@ -104,7 +124,7 @@ Deno.serve(async (req) => {
         description: `Commande Headsit ${orderId.slice(-6)}`,
         channels: provider === 'ORANGE_MONEY' ? 'ORANGE_MONEY' : 'MTN_MOMO',
         lang: 'fr',
-        metadata: JSON.stringify({ shop_id: shopId, order_id: orderId }),
+        metadata: JSON.stringify({ shop_id: shopId, order_id: orderId, provider }),
         notify_url: body.notify_url,
         return_url: body.return_url,
       }),

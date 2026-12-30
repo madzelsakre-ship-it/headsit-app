@@ -13,12 +13,13 @@ Deno.serve(async (req) => {
   }
 
   const supabase = createClient(supabaseUrl, serviceRoleKey)
-  const provider = (new URL(req.url).pathname.includes('/wave') ? 'WAVE'
-    : new URL(req.url).pathname.includes('/orange') ? 'ORANGE_MONEY'
-      : new URL(req.url).pathname.includes('/mtn') ? 'MTN'
-        : 'WAVE')
   const rawBody = await req.text()
   const payload = JSON.parse(rawBody || '{}')
+  const provider = (String(payload.metadata?.provider || '').toUpperCase()
+    || (new URL(req.url).pathname.includes('/wave') ? 'WAVE'
+      : new URL(req.url).pathname.includes('/orange') ? 'ORANGE_MONEY'
+        : new URL(req.url).pathname.includes('/mtn') ? 'MTN'
+          : (payload.cpm_trans_id ? 'ORANGE_MONEY' : 'WAVE'))) as 'WAVE' | 'ORANGE_MONEY' | 'MTN'
 
   let eventId: string | null = null
   let providerPaymentId: string | null = null
