@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useNavigate, Link } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
+import { supabase } from '../services/supabase'
 
 export default function Login() {
   const { login } = useAuth()
@@ -8,6 +9,7 @@ export default function Login() {
   const [form, setForm] = useState({ email: '', mot_de_passe: '' })
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
+  const [confirmationSent, setConfirmationSent] = useState(false)
 
   const updateField = (field) => (e) => {
     const value = e.target.value
@@ -17,12 +19,42 @@ export default function Login() {
   const handleSubmit = async (e) => {
     e.preventDefault()
     setLoading(true); setError('')
+    setConfirmationSent(false)
     try {
-      await login(form.email, form.mot_de_passe)
+      await login(form.email.trim(), form.mot_de_passe)
       navigate('/')
     } catch (err) {
-      setError(err.response?.data?.message || err.message || 'Erreur de connexion')
+      const message = String(err.message || '').toLowerCase()
+      if (message.includes('email not confirmed')) {
+        setError('Votre adresse email n’est pas encore confirmée. Vérifiez votre boîte mail.')
+      } else if (message.includes('invalid login credentials')) {
+        setError('Identifiants incorrects ou compte non confirmé. Vérifiez votre email et votre mot de passe.')
+      } else {
+        setError(err.response?.data?.message || err.message || 'Erreur de connexion')
+      }
     } finally { setLoading(false) }
+  }
+
+  const resendConfirmation = async () => {
+    if (!form.email.trim()) {
+      setError('Saisissez votre email avant de demander un nouveau lien.')
+      return
+    }
+    setLoading(true)
+    setError('')
+    setConfirmationSent(false)
+    try {
+      const { error: resendError } = await supabase.auth.resend({
+        type: 'signup',
+        email: form.email.trim(),
+      })
+      if (resendError) throw resendError
+      setConfirmationSent(true)
+    } catch (err) {
+      setError(err.message || 'Impossible d’envoyer le lien de confirmation.')
+    } finally {
+      setLoading(false)
+    }
   }
 
   return (
@@ -35,6 +67,7 @@ export default function Login() {
         </div>
 
         {error && <div style={{ background:'var(--danger-light)', color:'var(--danger)', padding:'10px 14px', borderRadius:10, fontSize:13, marginBottom:16, border:'1px solid rgba(153, 60, 29, 0.18)' }}>{error}</div>}
+        {confirmationSent && <div style={{ background:'#ECFDF5', color:'#166534', padding:'10px 14px', borderRadius:10, fontSize:13, marginBottom:16, border:'1px solid #BBF7D0' }}>Lien de confirmation envoyé. Vérifiez votre boîte mail.</div>}
 
         <form onSubmit={handleSubmit}>
           <div style={{ marginBottom:14 }}>
@@ -52,6 +85,11 @@ export default function Login() {
             {loading ? 'Connexion...' : 'Se connecter'}
           </button>
         </form>
+
+        <button type="button" onClick={resendConfirmation} disabled={loading}
+          style={{ width:'100%', marginTop:10, padding:'10px 12px', borderRadius:10, background:'transparent', color:'var(--accent)', border:'1px solid var(--border)', fontSize:13, fontWeight:700, cursor:loading?'not-allowed':'pointer' }}>
+          Renvoyer le lien de confirmation
+        </button>
 
         <p style={{ textAlign:'center', marginTop:18, fontSize:13, color:'var(--muted)' }}>
           Pas encore de compte ? <Link to="/register" style={{ color:'var(--accent)', fontWeight:700 }}>Créer un compte</Link>
