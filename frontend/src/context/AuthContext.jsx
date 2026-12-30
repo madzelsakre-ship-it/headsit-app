@@ -115,10 +115,31 @@ export function AuthProvider({ children }) {
     if (error) throw error
 
     if (!data.session) {
-      return {
-        ...data,
-        requires_email_confirmation: true,
+      const { data: loginData, error: loginError } =
+        await supabase.auth.signInWithPassword({
+          email: payload.email,
+          password: payload.mot_de_passe,
+        })
+      if (loginError) {
+        if (String(loginError.message || '').toLowerCase().includes('email not confirmed')) {
+          return {
+            ...data,
+            requires_email_confirmation: true,
+          }
+        }
+        throw loginError
       }
+      if (!loginData.session) {
+        throw new Error('Le compte a été créé mais aucune session n’est disponible.')
+      }
+      const { data: shopId, error: shopError } = await supabase.rpc(
+        'create_shop_for_current_user',
+        { p_name: payload.nom_boutique.trim() },
+      )
+      if (shopError) throw shopError
+      await supabase.rpc('switch_preferred_shop', { p_shop_id: shopId })
+      await loadShops(loginData.user)
+      return { ...loginData, shop_id: shopId }
     }
 
     const { data: shopId, error: shopError } = await supabase.rpc(
