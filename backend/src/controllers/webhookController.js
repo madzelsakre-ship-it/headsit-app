@@ -2,7 +2,6 @@
 // Reçoit les événements TikTok Live et les simulations manuelles
 
 import pool from '../config/database.js'
-import { devStore } from '../services/devStore.js'
 import { analyserCommentaire, genererReponse } from '../services/commentParser.js'
 
 // POST /api/webhooks/simuler — Simuler un commentaire (pour les tests)
@@ -52,9 +51,7 @@ async function traiterCommentaire(commentaire, io) {
     }
 
     if (!dbDisponible) {
-      const boutiqueId = commentaire.boutique_id || devStore.state.boutiques[0]?.id
-      live = devStore.getActiveLive(boutiqueId)
-      produits = live ? devStore.listProducts(boutiqueId) : []
+      return { ignore: true, raison: 'Base de données indisponible' }
     }
 
     if (!live) return { ignore: true, raison: 'Aucun live actif' }
@@ -101,27 +98,6 @@ async function traiterCommentaire(commentaire, io) {
           await client.query('ROLLBACK')
           throw err
         } finally { client.release() }
-      } else {
-        const reservation = devStore.reserveStock(live.boutique_id, produit.id, analyse.quantite)
-        if (!reservation.ok) {
-          statut = 'rupture'
-        } else {
-          const cmd = devStore.createCommand(live.boutique_id, {
-            live_id: live.id,
-            client_nom: commentaire.auteur,
-            client_tel: commentaire.auteur_id || '',
-            statut: 'en_attente_dm',
-            total: Number(produit.prix) * analyse.quantite,
-            lignes: [{ produit: produit.nom, quantite: analyse.quantite, prix: produit.prix }],
-            stock_deja_decompte: true,
-          })
-          statut = 'reserve'
-          io?.to(`live_${live.id}`).emit('nouvelle_commande', {
-            ...cmd, produit: produit.nom, code_live: produit.code_live,
-            quantite: analyse.quantite, client: commentaire.auteur,
-            stock_restant: reservation.stock,
-          })
-        }
       }
     }
 

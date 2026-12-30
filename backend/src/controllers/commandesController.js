@@ -1,19 +1,14 @@
 import pool from '../config/database.js'
-import { devStore } from '../services/devStore.js'
 import { randomUUID } from 'node:crypto'
 
 export const listerCommandes = async (req, res) => {
   const { statut, page = 1, limit = 20 } = req.query
-  if (req.user.demo) {
-    const list = devStore.listCommands(req.user.boutique_id, statut || '')
-    return res.json(list.slice((Number(page) - 1) * Number(limit), Number(page) * Number(limit)))
-  }
   try {
     const r = await pool.query(`SELECT c.*, COALESCE(json_agg(json_build_object('produit',p.nom,'quantite',lc.quantite,'prix',lc.prix_unitaire)) FILTER (WHERE lc.id IS NOT NULL),'[]') AS lignes FROM commandes c LEFT JOIN lignes_commande lc ON lc.commande_id=c.id LEFT JOIN produits p ON p.id=lc.produit_id WHERE c.boutique_id=$1 AND ($2 = '' OR c.statut=$2) GROUP BY c.id ORDER BY c.date DESC LIMIT $3 OFFSET $4`, [req.user.boutique_id, statut || '', Number(limit), (Number(page) - 1) * Number(limit)])
     res.json(r.rows)
   } catch (err) {
-    const list = devStore.listCommands(req.user.boutique_id, statut || '')
-    return res.json(list)
+    console.error('Erreur liste commandes:', err)
+    return res.status(500).json({ message: 'Impossible de charger les commandes' })
   }
 }
 
@@ -27,17 +22,6 @@ export const creerCommande = async (req, res) => {
   if (!lignes.every((line) => line.produit_id && Number.isInteger(Number(line.quantite)) && Number(line.quantite) > 0)) {
     return res.status(400).json({ message: 'Article ou quantité invalide' })
   }
-  if (req.user.demo) {
-    try {
-      return res.status(201).json(devStore.createCommand(req.user.boutique_id, {
-        client_nom: client_nom.trim(), client_tel, lignes, mode_paiement, live_id, zone,
-        adresse: adresse_livraison, livreur, request_key: requestKey,
-      }))
-    } catch (err) {
-      return res.status(err.status || 400).json({ message: err.message })
-    }
-  }
-
   let client
   try {
     client = await pool.connect()
@@ -93,15 +77,6 @@ export const creerCommande = async (req, res) => {
 export const changerStatut = async (req, res) => {
   const { statut } = req.body
   if (!['en_attente', 'en_attente_dm', 'confirmee', 'payee', 'en_cours_livraison', 'livree', 'annulee'].includes(statut)) return res.status(400).json({ message: 'Statut invalide' })
-  if (req.user.demo) {
-    try {
-      const updated = devStore.updateCommandStatus(req.user.boutique_id, req.params.id, statut)
-      if (!updated) return res.status(404).json({ message: 'Commande non trouvée' })
-      return res.json(updated)
-    } catch (err) {
-      return res.status(err.status || 400).json({ message: err.message })
-    }
-  }
   try {
     const current = await pool.query('SELECT * FROM commandes WHERE id=$1 AND boutique_id=$2', [req.params.id, req.user.boutique_id])
     if (!current.rows.length) return res.status(404).json({ message: 'Commande non trouvée' })
@@ -166,12 +141,7 @@ export const assignerLivraison = async (req, res) => {
     if (!r.rows.length) return res.status(404).json({ message: 'Commande non trouvée' })
     return res.json(r.rows[0])
   } catch (err) {
-    const current = devStore.state.commands.find((c) => c.id === req.params.id && c.boutique_id === req.user.boutique_id)
-    if (!current) return res.status(404).json({ message: 'Commande non trouvée' })
-    current.zone = zone || current.zone || 'À définir'
-    current.adresse = adresse_livraison || current.adresse || 'À définir'
-    current.livreur = livreur || current.livreur || 'À assigner'
-    if (statut) current.statut = statut
-    return res.json(current)
+    console.error('Erreur assignation livraison:', err)
+    return res.status(500).json({ message: 'Impossible d’attribuer la livraison' })
   }
 }

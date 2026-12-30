@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Minus, Plus, ShoppingCart, X } from 'lucide-react'
-import api from '../services/api'
 import Badge from '../components/ui/Badge'
 import Button from '../components/ui/Button'
+import { useAuth } from '../context/AuthContext'
+import { supabase } from '../services/supabase'
+import { getOpenLiveSession } from '../services/supabaseData'
 
 const fmt = (n) => Number(n || 0).toLocaleString('fr-FR') + ' F'
 const statusColor = { en_attente:'amber', en_attente_dm:'amber', confirmee:'blue', payee:'blue', en_cours_livraison:'blue', livree:'green', annulee:'coral' }
@@ -19,6 +21,7 @@ const nextStatuses = {
 }
 
 export default function Commandes() {
+  const { boutique } = useAuth()
   const [commandes, setCommandes] = useState([])
   const [produits, setProduits] = useState([])
   const [filtre, setFiltre] = useState('')
@@ -35,8 +38,41 @@ export default function Commandes() {
   const load = async (status = filtre) => {
     setLoading(true)
     try {
-      const { data } = await api.get(`/commandes${status ? `?statut=${status}` : ''}`)
-      setCommandes(data || [])
+      if (!boutique?.id) {
+        setCommandes([])
+        return
+      }
+      let query = supabase
+        .from('orders')
+        .select('*, order_items(*, products(name))')
+        .eq('shop_id', boutique.id)
+        .order('created_at', { ascending: false })
+      if (status) {
+        const statusMap = {
+          en_attente: 'EN_ATTENTE',
+          payee: 'PAYEE',
+          livree: 'LIVREE',
+          annulee: 'ANNULEE',
+        }
+        if (statusMap[status]) query = query.eq('status', statusMap[status])
+      }
+      const { data, error } = await query
+      if (error) throw error
+      setCommandes((data || []).map((order) => ({
+        ...order,
+        id: order.id,
+        date: order.created_at,
+        client_nom: order.customer_name,
+        client_tel: order.customer_phone,
+        adresse: order.delivery_address,
+        zone: '',
+        statut: String(order.status).toLowerCase(),
+        lignes: (order.order_items || []).map((line) => ({
+          produit: line.products?.name,
+          quantite: line.quantity,
+          prix_unitaire: line.unit_price,
+        })),
+      })))
     } catch {
       setFeedback('Impossible de charger les commandes.')
     } finally {
@@ -45,13 +81,30 @@ export default function Commandes() {
   }
 
   useEffect(() => {
-    api.get('/produits').then(({data}) => {
-      const active = (data || []).filter((product) => product.actif !== false)
+    if (!boutique?.id) return
+    Promise.all([
+      supabase.from('business_product_listings').select('product_id,sale_price,active,products(*)').eq('business_id', boutique.id).eq('active', true),
+      supabase.from('business_stock').select('product_id,quantity,low_stock_threshold').eq('business_id', boutique.id),
+      supabase.from('product_codes').select('product_id,code').eq('business_id', boutique.id),
+    ]).then(([listingResult, stockResult, codeResult]) => {
+      if (listingResult.error) throw listingResult.error
+      const stocks = new Map((stockResult.data || []).map((row) => [row.product_id, row]))
+      const codes = new Map((codeResult.data || []).map((row) => [row.product_id, row.code]))
+      const active = (listingResult.data || [])
+        .filter((row) => row.products)
+        .map((row) => ({
+          id: row.product_id,
+          nom: row.products.name,
+          prix: row.sale_price,
+          stock_total: stocks.get(row.product_id)?.quantity || 0,
+          stock_alerte: stocks.get(row.product_id)?.low_stock_threshold || 5,
+          code_live: codes.get(row.product_id) || '',
+        }))
       setProduits(active)
       if (active.length) setProduitId(active[0].id)
-    }).catch(() => setFeedback('Impossible de charger le catalogue.'))
+    }).catch((err) => setFeedback(err.message || 'Impossible de charger le catalogue.'))
     load('')
-  }, [])
+  }, [boutique?.id])
 
   const total = useMemo(() => lignes.reduce((sum, line) => sum + Number(line.prix_unitaire) * Number(line.quantite), 0), [lignes])
 
@@ -74,17 +127,28 @@ export default function Commandes() {
   const createOrder = async (event) => {
     event.preventDefault()
     if (!lignes.length) return setFeedback('Ajoutez au moins un article.')
+    if (!boutique?.id) return setFeedback('Sélectionnez une boutique.')
     setSaving(true)
     try {
-      await api.post('/commandes', {
-        client_nom:client.nom,
-        request_key:requestKey,
-        client_tel:client.telephone,
-        zone:client.zone || 'À définir',
-        adresse_livraison:client.adresse || 'À définir',
-        mode_paiement:'cash',
-        lignes:lignes.map(({produit_id,quantite})=>({produit_id,quantite})),
+      const liveSession = await getOpenLiveSession(boutique.id)
+      if (!liveSession) {
+        setFeedback('Ouvrez une session Live TikTok avant de créer une commande.')
+        return
+      }
+      const { error } = await supabase.rpc('create_live_order', {
+        p_business_id: boutique.id,
+        p_live_session_id: liveSession.id,
+        p_customer_name: client.nom.trim(),
+        p_customer_phone: client.telephone || null,
+        p_delivery_address: client.adresse || null,
+        p_zone_id: null,
+        p_lines: lignes.map((line) => ({
+          product_id: line.produit_id,
+          quantity: Number(line.quantite),
+        })),
+        p_request_key: requestKey,
       })
+      if (error) throw error
       setClient({nom:'',telephone:'',zone:'',adresse:''})
       setRequestKey('')
       setLignes([])
@@ -100,7 +164,17 @@ export default function Commandes() {
 
   const changerStatut = async (order, statut) => {
     try {
-      await api.patch(`/commandes/${order.id}/statut`, {statut})
+      const statusMap = {
+        en_attente: 'EN_ATTENTE',
+        payee: 'PAYEE',
+        livree: 'LIVREE',
+        annulee: 'ANNULEE',
+      }
+      const { error } = await supabase.rpc('change_order_status', {
+        p_order_id: order.id,
+        p_new_status: statusMap[statut],
+      })
+      if (error) throw error
       if (navigator.vibrate) navigator.vibrate(20)
       setFeedback(`Commande ${String(order.id).slice(-4).toUpperCase()} : ${statusLabel[statut]}.`)
       await load(filtre)

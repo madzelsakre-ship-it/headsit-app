@@ -1,18 +1,15 @@
 import pool from '../config/database.js'
-import { devStore } from '../services/devStore.js'
-
 export const listerProduits = async (req, res) => {
-  if (req.user.demo) return res.json(devStore.listProducts(req.user.boutique_id))
   try {
     const r = await pool.query(`SELECT p.*, COALESCE(json_agg(v.*) FILTER (WHERE v.id IS NOT NULL),'[]') AS variantes FROM produits p LEFT JOIN variantes v ON v.produit_id=p.id WHERE p.boutique_id=$1 AND p.actif=true GROUP BY p.id ORDER BY p.created_at DESC`, [req.user.boutique_id])
     res.json(r.rows)
   } catch (err) {
-    return res.json(devStore.listProducts(req.user.boutique_id))
+    console.error('Erreur liste produits:', err)
+    return res.status(500).json({ message: 'Impossible de charger les produits' })
   }
 }
 
 export const mouvementsStock = async (req, res) => {
-  if (req.user.demo) return res.json(devStore.listStockMovements(req.user.boutique_id, req.params.id))
   try {
     const result = await pool.query(
       `SELECT m.*, p.nom AS produit, p.code_live
@@ -34,13 +31,6 @@ export const ajusterStock = async (req, res) => {
   const note = typeof req.body.note === 'string' ? req.body.note.trim().slice(0, 240) : ''
   if (!Number.isInteger(delta) || (threshold !== undefined && (!Number.isInteger(threshold) || threshold < 0))) {
     return res.status(400).json({ message: 'Quantité ou seuil invalide' })
-  }
-  if (req.user.demo) {
-    try {
-      return res.json(devStore.adjustStock(req.user.boutique_id, req.params.id, { delta, note, threshold }))
-    } catch (err) {
-      return res.status(err.status || 400).json({ message: err.message })
-    }
   }
   let client
   try {
@@ -84,14 +74,6 @@ export const creerProduit = async (req, res) => {
     return res.status(400).json({ message: 'Prix, stock ou seuil invalide' })
   }
 
-  if (req.user.demo) {
-    try {
-      return res.status(201).json(devStore.createProduct(req.user.boutique_id, { ...req.body, nom: nom.trim() }))
-    } catch (err) {
-      return res.status(err.status || 400).json({ message: err.message })
-    }
-  }
-
   try {
     const client = await pool.connect()
     try {
@@ -131,15 +113,6 @@ export const creerProduit = async (req, res) => {
 
 export const modifierProduit = async (req, res) => {
   const { nom, prix, stock_total, stock_alerte, categorie } = req.body
-  if (req.user.demo) {
-    try {
-      const product = devStore.updateProduct(req.user.boutique_id, req.params.id, { nom, prix, stock_total, stock_alerte, categorie, photos: req.body.photo ? [req.body.photo] : undefined })
-      if (!product) return res.status(404).json({ message: 'Produit non trouvé' })
-      return res.json(product)
-    } catch (err) {
-      return res.status(err.status || 400).json({ message: err.message })
-    }
-  }
   try {
     const client = await pool.connect()
     try {
@@ -185,29 +158,21 @@ export const modifierProduit = async (req, res) => {
 }
 
 export const supprimerProduit = async (req, res) => {
-  if (req.user.demo) {
-    if (!devStore.deleteProduct(req.user.boutique_id, req.params.id)) return res.status(404).json({ message: 'Produit non trouvé' })
-    return res.json({ message: 'Produit supprimé' })
-  }
   try {
     await pool.query('UPDATE produits SET actif=false WHERE id=$1 AND boutique_id=$2', [req.params.id, req.user.boutique_id])
     res.json({ message: 'Produit supprimé' })
   } catch (err) {
-    devStore.deleteProduct(req.user.boutique_id, req.params.id)
-    return res.json({ message: 'Produit supprimé' })
+    console.error('Erreur suppression produit:', err)
+    return res.status(500).json({ message: 'Impossible de supprimer le produit' })
   }
 }
 
 export const alertesStock = async (req, res) => {
-  if (req.user.demo) {
-    const list = devStore.listProducts(req.user.boutique_id).filter((item) => Number(item.stock_total) <= Number(item.stock_alerte))
-    return res.json(list)
-  }
   try {
     const r = await pool.query(`SELECT * FROM produits WHERE boutique_id=$1 AND actif=true AND stock_total<=stock_alerte ORDER BY stock_total ASC`, [req.user.boutique_id])
     res.json(r.rows)
   } catch (err) {
-    const list = devStore.listProducts(req.user.boutique_id).filter((item) => Number(item.stock_total) <= Number(item.stock_alerte))
-    return res.json(list)
+    console.error('Erreur alertes stock:', err)
+    return res.status(500).json({ message: 'Impossible de charger les alertes de stock' })
   }
 }

@@ -2,12 +2,15 @@ import { useState, useEffect, useRef } from 'react'
 import { io } from 'socket.io-client'
 import { Radio, Users, ShoppingBag, TrendingUp, Send, CheckCircle, HelpCircle, Zap } from 'lucide-react'
 import api from '../services/api'
+import { useAuth } from '../context/AuthContext'
+import { closeLiveSession, getOpenLiveSession, listLiveSessions, openLiveSession } from '../services/supabaseData'
 import Button from '../components/ui/Button'
 import Badge from '../components/ui/Badge'
 
 const fmt = (n) => Number(n || 0).toLocaleString('fr-FR') + ' F'
 
 export default function Live() {
+  const { boutique } = useAuth()
   const [liveActif, setLiveActif] = useState(null)
   const [plateforme, setPlateforme] = useState('tiktok')
   const [commentaires, setCommentaires] = useState([])
@@ -23,9 +26,13 @@ export default function Live() {
   const commentsEndRef = useRef(null)
 
   useEffect(() => {
-    // Vérifier si un live est déjà actif
-    api.get('/live/actif').then(r => { if (r.data) reprendre(r.data) })
-    api.get('/live/historique').then(r => setHistorique(r.data))
+    if (!boutique?.id) return
+    getOpenLiveSession(boutique.id).then((session) => {
+      if (session) reprendre(session)
+    }).catch(() => {})
+    listLiveSessions(boutique.id).then((sessions) => {
+      setHistorique(sessions.filter((session) => session.status === 'FERME'))
+    }).catch(() => {})
     api.get('/produits').then(r => setProduits(r.data || []))
 
     socketRef.current = io(window.location.origin)
@@ -38,7 +45,7 @@ export default function Live() {
       if (c.produit) setProduits(prev => prev.map(p => p.nom === c.produit ? { ...p, stock_total: c.stock_restant ?? p.stock_total } : p))
     })
     return () => { socketRef.current?.disconnect(); clearInterval(timerRef.current) }
-  }, [])
+  }, [boutique?.id])
 
   useEffect(() => { commentsEndRef.current?.scrollIntoView({ behavior: 'smooth' }) }, [commentaires])
 
@@ -50,22 +57,29 @@ export default function Live() {
   }
 
   const demarrer = async () => {
+    if (!boutique?.id) return alert('Sélectionnez une boutique.')
     try {
-      const { data } = await api.post('/live/demarrer', { plateforme })
-      reprendre(data)
-    } catch (err) { alert(err.response?.data?.message || 'Erreur démarrage live') }
+      const session = await openLiveSession(boutique.id, 'Live TikTok', null)
+      reprendre(session)
+    } catch (err) { alert(err.message || 'Erreur démarrage live') }
   }
 
   const terminer = async () => {
     if (!confirm('Terminer le live et voir le rapport ?')) return
     try {
-      const { data } = await api.post(`/live/${liveActif.id}/terminer`)
+      const data = await closeLiveSession(liveActif.id, {
+        source: plateforme,
+        nb_commandes: stats.nb_commandes,
+        total_ventes: stats.total_ventes,
+      })
       clearInterval(timerRef.current)
       setLiveActif(null); setTimer(0)
-      setStats({ spectateurs: 0, total_ventes: data.stats?.total_ventes || 0, nb_commandes: data.stats?.nb_commandes || 0 })
-      alert(`Live terminé ✅\n${data.stats?.nb_commandes} commandes | ${fmt(data.stats?.total_ventes)} de ventes`)
-      api.get('/live/historique').then(r => setHistorique(r.data))
-    } catch (err) { alert('Erreur lors de la fin du live') }
+      setStats({ spectateurs: 0, total_ventes: data.total_sales || 0, nb_commandes: data.total_orders || 0 })
+      alert(`Live terminé ✅\n${data.total_orders || 0} commandes | ${fmt(data.total_sales || 0)} de ventes`)
+      listLiveSessions(boutique.id).then((sessions) => {
+        setHistorique(sessions.filter((session) => session.status === 'FERME'))
+      }).catch(() => {})
+    } catch (err) { alert(err.message || 'Erreur lors de la fin du live') }
   }
 
   const envoyerTest = async () => {
@@ -103,14 +117,14 @@ export default function Live() {
             </tr></thead>
             <tbody>
               {historique.map(l => {
-                const duree = l.fin ? Math.round((new Date(l.fin) - new Date(l.debut)) / 60000) : 0
+                const duree = l.closed_at ? Math.round((new Date(l.closed_at) - new Date(l.opened_at)) / 60000) : 0
                 return (
                   <tr key={l.id} style={{ borderBottom:'1px solid var(--border)' }}>
-                    <td style={{ padding:'11px 16px' }}><Badge label={l.plateforme} color="blue"/></td>
-                    <td style={{ padding:'11px 16px', color:'var(--muted)', fontSize:12 }}>{new Date(l.debut).toLocaleDateString('fr-FR', { day:'numeric', month:'short', hour:'2-digit', minute:'2-digit' })}</td>
+                    <td style={{ padding:'11px 16px' }}><Badge label="TikTok" color="blue"/></td>
+                    <td style={{ padding:'11px 16px', color:'var(--muted)', fontSize:12 }}>{new Date(l.opened_at).toLocaleDateString('fr-FR', { day:'numeric', month:'short', hour:'2-digit', minute:'2-digit' })}</td>
                     <td style={{ padding:'11px 16px' }}>{duree} min</td>
-                    <td style={{ padding:'11px 16px', fontWeight:600 }}>{l.nb_commandes}</td>
-                    <td style={{ padding:'11px 16px', fontWeight:600, color:'var(--accent-dark)' }}>{fmt(l.total_ventes)}</td>
+                    <td style={{ padding:'11px 16px', fontWeight:600 }}>{l.total_orders}</td>
+                    <td style={{ padding:'11px 16px', fontWeight:600, color:'var(--accent-dark)' }}>{fmt(l.total_sales)}</td>
                   </tr>
                 )
               })}

@@ -1,9 +1,7 @@
 import pool from '../config/database.js'
-import { devStore } from '../services/devStore.js'
 
 export const getDashboard = async (req, res) => {
   const bid = req.user.boutique_id
-  if (req.user.demo) return res.json(devStore.getDashboard(bid))
   try {
     const [ventes, commandes, alertes, evolution] = await Promise.all([
       pool.query(`SELECT COALESCE(SUM(total),0) as total_jour,(SELECT COALESCE(SUM(total),0) FROM commandes WHERE boutique_id=$1 AND DATE(date)=CURRENT_DATE-1) as total_hier FROM commandes WHERE boutique_id=$1 AND DATE(date)=CURRENT_DATE AND statut!='annulee'`, [bid]),
@@ -13,6 +11,7 @@ export const getDashboard = async (req, res) => {
     ])
     res.json({ ventes_jour: ventes.rows[0].total_jour, ventes_hier: ventes.rows[0].total_hier, commandes: commandes.rows, alertes_stock: alertes.rows[0].count, evolution_7j: evolution.rows })
   } catch (err) {
-    return res.json(devStore.getDashboard(bid))
+    console.error('Erreur tableau de bord:', err)
+    return res.status(500).json({ message: 'Impossible de charger le tableau de bord' })
   }
 }

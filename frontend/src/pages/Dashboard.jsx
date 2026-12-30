@@ -38,9 +38,6 @@ export default function Dashboard() {
   const [commandes, setCommandes] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
-  const [simulation, setSimulation] = useState(null)
-  const [simulationLoading, setSimulationLoading] = useState(false)
-
   const loadDashboard = () => Promise.all([api.get('/dashboard'), api.get('/commandes?limit=6')])
       .then(([dashboard, orders]) => {
         setData(dashboard.data)
@@ -49,20 +46,6 @@ export default function Dashboard() {
       .catch(() => setError('Impossible de charger les données du tableau de bord. Réessayez dans un instant.'))
 
   useEffect(() => { loadDashboard().finally(() => setLoading(false)) }, [])
-
-  const launchSimulation = async () => {
-    setSimulationLoading(true)
-    setError('')
-    try {
-      const { data: result } = await api.post('/demo/simulation')
-      setSimulation(result)
-      await loadDashboard()
-    } catch (err) {
-      setError(err.response?.data?.message || 'La simulation ne peut pas être lancée.')
-    } finally {
-      setSimulationLoading(false)
-    }
-  }
 
   if (loading) return <div style={{ padding: 40, color: '#858A83' }}>Chargement du tableau de bord…</div>
 
@@ -85,35 +68,6 @@ export default function Dashboard() {
       </header>
 
       {error && <div role="alert" style={{ marginBottom: 16, padding: 12, borderRadius: 10, background: '#FFF0EE', color: '#A8443C', fontSize: 13 }}>{error}</div>}
-
-      <section className="dashboard-banner" style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1.2fr) minmax(260px,.8fr)', gap: 16, marginBottom: 16, padding: 20, borderRadius: 18, background: 'linear-gradient(120deg,#13221B,#1B3629)', color: '#F5FAF7', boxShadow: '0 12px 32px rgba(19,34,27,.12)' }}>
-        <div>
-          <div style={{ color: '#8DCAA9', fontSize: 10, letterSpacing: '.1em', fontWeight: 800 }}>SCÉNARIO FICTIF · MODE DÉMO</div>
-          <h2 style={{ fontSize: 19, marginTop: 7 }}>Amina Koné, vendeuse à Abidjan</h2>
-          <p style={{ color: '#C0D0C5', fontSize: 12, lineHeight: 1.6, maxWidth: 520, marginTop: 6 }}>
-            Regardez son parcours : elle reçoit un réassort, prépare une commande pour Fatou, puis suit la vente jusqu’à la livraison. Les données sont fictives et restent dans cette démo.
-          </p>
-          <button disabled={simulationLoading} onClick={launchSimulation} style={{ marginTop: 13, height: 38, border: 0, borderRadius: 10, background: '#63C495', color: '#10251B', padding: '0 14px', fontWeight: 800, fontSize: 12, opacity: simulationLoading ? .65 : 1 }}>
-            {simulationLoading ? 'Simulation en cours…' : simulation ? 'Rejouer la simulation' : 'Voir la simulation'}
-          </button>
-        </div>
-        <div style={{ alignSelf: 'center', display: 'grid', gridTemplateColumns: 'repeat(2,minmax(0,1fr))', gap: 8 }}>
-          {(simulation?.stock || [{ produit: 'Robe bogolan', code_live: 'B12', quantite: 12 }, { produit: 'Sac en cuir', code_live: 'B13', quantite: 8 }]).map((item) => (
-            <div key={item.code_live} style={{ background: 'rgba(255,255,255,.08)', border: '1px solid rgba(255,255,255,.1)', borderRadius: 12, padding: 11 }}>
-              <div style={{ color: '#9CC9AD', fontSize: 10, fontWeight: 800 }}>{item.code_live}</div>
-              <div style={{ fontSize: 11, marginTop: 4 }}>{item.produit}</div>
-              <strong style={{ display: 'block', fontSize: 17, marginTop: 6 }}>{item.quantite} <span style={{ color: '#AFC0B5', fontSize: 10, fontWeight: 500 }}>en stock</span></strong>
-            </div>
-          ))}
-        </div>
-        {simulation && <div style={{ gridColumn: '1/-1', borderTop: '1px solid rgba(255,255,255,.13)', paddingTop: 13, display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(190px,1fr))', gap: 8 }}>
-          {simulation.actions.map((action, index) => <div key={action.titre} style={{ display: 'flex', gap: 9, alignItems: 'flex-start', background: 'rgba(255,255,255,.06)', padding: 10, borderRadius: 10 }}>
-            <span style={{ width: 22, height: 22, flex: '0 0 22px', borderRadius: 99, background: '#63C495', color: '#10251B', display: 'grid', placeItems: 'center', fontSize: 10, fontWeight: 900 }}>{index + 1}</span>
-            <div><strong style={{ display: 'block', fontSize: 11 }}>{action.titre}</strong><span style={{ color: '#B9C9BE', fontSize: 10 }}>{action.detail}</span></div>
-          </div>)}
-          <div style={{ gridColumn: '1/-1', color: '#8DCAA9', fontSize: 11, fontWeight: 700 }}>Commande #{String(simulation.commande.id).slice(-4).toUpperCase()} · {fmt(simulation.total_ventes)} · commande livrée</div>
-        </div>}
-      </section>
 
       <section className="dashboard-metrics" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(190px,1fr))', gap: 12, marginBottom: 16 }}>
         <Metric icon={TrendingUp} label="Ventes aujourd’hui" value={fmt(data?.ventes_jour)} detail={`${change >= 0 ? '+' : ''}${change}%`} color="#167B5B" background="#E8F5EF" onClick={() => window.location.href = '/rapports'}/>

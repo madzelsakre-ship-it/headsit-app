@@ -2,7 +2,6 @@
 // Gestion complète du module live : démarrage, commentaires, commandes auto
 
 import pool from '../config/database.js'
-import { devStore } from '../services/devStore.js'
 
 // POST /api/live/demarrer
 export const demarrerLive = async (req, res) => {
@@ -26,9 +25,8 @@ export const demarrerLive = async (req, res) => {
     req.io?.emit(`live_demarre_${req.user.boutique_id}`, live.rows[0])
     res.status(201).json(live.rows[0])
   } catch (err) {
-    const live = devStore.startLive(req.user.boutique_id, plateforme, url_stream)
-    req.io?.emit(`live_demarre_${req.user.boutique_id}`, live)
-    res.status(201).json(live)
+    console.error('Erreur démarrage live:', err)
+    res.status(500).json({ message: 'Impossible de démarrer le live' })
   }
 }
 
@@ -57,10 +55,8 @@ export const terminerLive = async (req, res) => {
     req.io?.emit(`live_termine_${req.user.boutique_id}`, rapport)
     res.json(rapport)
   } catch (err) {
-    const rapport = devStore.endLive(req.user.boutique_id, req.params.id)
-    if (!rapport) return res.status(404).json({ message: 'Live non trouvé' })
-    req.io?.emit(`live_termine_${req.user.boutique_id}`, rapport)
-    res.json(rapport)
+    console.error('Erreur clôture live:', err)
+    res.status(500).json({ message: 'Impossible de terminer le live' })
   }
 }
 
@@ -88,9 +84,8 @@ export const statsLive = async (req, res) => {
       top_produits: top.rows
     })
   } catch (err) {
-    const live = devStore.state.lives.find((item) => item.id === req.params.id)
-    const commandes = devStore.state.commands.filter((c) => c.live_id === req.params.id && c.statut !== 'annulee')
-    res.json({ live, nb_commandes: commandes.length, total_ventes: commandes.reduce((sum, c) => sum + Number(c.total || 0), 0), top_produits: [] })
+    console.error('Erreur statistiques live:', err)
+    res.status(500).json({ message: 'Impossible de charger les statistiques du live' })
   }
 }
 
@@ -103,7 +98,8 @@ export const liveActif = async (req, res) => {
     )
     res.json(r.rows[0] || null)
   } catch (err) {
-    res.json(devStore.getActiveLive(req.user.boutique_id) || null)
+    console.error('Erreur live actif:', err)
+    res.status(500).json({ message: 'Impossible de charger le live actif' })
   }
 }
 
@@ -119,6 +115,7 @@ export const historiqueLives = async (req, res) => {
     )
     res.json(r.rows)
   } catch (err) {
-    res.json(devStore.getHistorique(req.user.boutique_id))
+    console.error('Erreur historique live:', err)
+    res.status(500).json({ message: 'Impossible de charger l’historique des lives' })
   }
 }

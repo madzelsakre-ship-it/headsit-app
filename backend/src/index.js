@@ -11,7 +11,6 @@ import liveRoutes from "./routes/live.js";
 import webhookRoutes from "./routes/webhooks.js";
 import exportRoutes from "./routes/export.js";
 import paiementsRoutes from "./routes/paiements.js";
-import demoRoutes from "./routes/demo.js";
 
 dotenv.config();
 const app = express();
@@ -40,7 +39,6 @@ app.use("/api/live", liveRoutes);
 app.use("/api/webhooks", webhookRoutes);
 app.use("/api/export", exportRoutes);
 app.use("/api/paiements", paiementsRoutes);
-app.use("/api/demo", demoRoutes);
 app.get("/api/health", (_, res) =>
   res.json({ status: "ok", app: "Headsit API v1.0" }),
 );
