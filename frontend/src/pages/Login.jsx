@@ -20,8 +20,13 @@ export default function Login() {
     e.preventDefault()
     setLoading(true); setError('')
     setConfirmationSent(false)
+    if (!supabase) {
+      setError('La configuration Supabase est manquante. Renseignez les variables VITE_SUPABASE_URL et VITE_SUPABASE_ANON_KEY.')
+      setLoading(false)
+      return
+    }
     try {
-      await login(form.email.trim(), form.mot_de_passe)
+      await login(form.email.trim().toLowerCase(), form.mot_de_passe)
       navigate('/')
     } catch (err) {
       const message = String(err.message || '').toLowerCase()
@@ -40,13 +45,17 @@ export default function Login() {
       setError('Saisissez votre email avant de demander un nouveau lien.')
       return
     }
+    if (!supabase) {
+      setError('La configuration Supabase est manquante.')
+      return
+    }
     setLoading(true)
     setError('')
     setConfirmationSent(false)
     try {
       const { error: resendError } = await supabase.auth.resend({
         type: 'signup',
-        email: form.email.trim(),
+        email: form.email.trim().toLowerCase(),
       })
       if (resendError) throw resendError
       setConfirmationSent(true)

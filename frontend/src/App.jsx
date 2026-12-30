@@ -32,6 +32,7 @@ function App() {
             <Route path="rapports" element={<Rapports/>}/>
             <Route path="parametres" element={<Parametres/>}/>
           </Route>
+          <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </BrowserRouter>
     </AuthProvider>

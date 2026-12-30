@@ -21,6 +21,9 @@ export default function Live() {
   const [historique, setHistorique] = useState([])
   const [produits, setProduits] = useState([])
   const [vue, setVue] = useState('live') // 'live' | 'historique'
+  const [feedback, setFeedback] = useState('')
+  const [endDialog, setEndDialog] = useState(false)
+  const [ending, setEnding] = useState(false)
   const socketRef = useRef(null)
   const timerRef = useRef(null)
   const commentsEndRef = useRef(null)
@@ -52,20 +55,26 @@ export default function Live() {
   const reprendre = (live) => {
     setLiveActif(live)
     socketRef.current?.emit('rejoindre_live', live.id)
+    clearInterval(timerRef.current)
     timerRef.current = setInterval(() => setTimer(t => t + 1), 1000)
-    setStats(s => ({ ...s, spectateurs: Math.floor(Math.random() * 300 + 100) }))
+    setStats((current) => ({ ...current, spectateurs: 0 }))
   }
 
   const demarrer = async () => {
-    if (!boutique?.id) return alert('Sélectionnez une boutique.')
+    if (!boutique?.id) {
+      setFeedback('Sélectionnez une boutique.')
+      return
+    }
     try {
       const session = await openLiveSession(boutique.id, 'Live TikTok', null)
+      setFeedback('')
       reprendre(session)
-    } catch (err) { alert(err.message || 'Erreur démarrage live') }
+    } catch (err) { setFeedback(err.message || 'Erreur démarrage live') }
   }
 
   const terminer = async () => {
-    if (!confirm('Terminer le live et voir le rapport ?')) return
+    if (!liveActif) return
+    setEnding(true)
     try {
       const data = await closeLiveSession(liveActif.id, {
         source: plateforme,
@@ -74,12 +83,14 @@ export default function Live() {
       })
       clearInterval(timerRef.current)
       setLiveActif(null); setTimer(0)
+      setEndDialog(false)
       setStats({ spectateurs: 0, total_ventes: data.total_sales || 0, nb_commandes: data.total_orders || 0 })
-      alert(`Live terminé ✅\n${data.total_orders || 0} commandes | ${fmt(data.total_sales || 0)} de ventes`)
+      setFeedback(`Live terminé · ${data.total_orders || 0} commandes · ${fmt(data.total_sales || 0)} de ventes`)
       listLiveSessions(boutique.id).then((sessions) => {
         setHistorique(sessions.filter((session) => session.status === 'FERME'))
       }).catch(() => {})
-    } catch (err) { alert(err.message || 'Erreur lors de la fin du live') }
+    } catch (err) { setFeedback(err.message || 'Erreur lors de la fin du live') }
+    finally { setEnding(false) }
   }
 
   const envoyerTest = async () => {
@@ -98,7 +109,7 @@ export default function Live() {
   const fmtTimer = (s) => `${String(Math.floor(s/3600)).padStart(2,'0')}:${String(Math.floor((s%3600)/60)).padStart(2,'0')}:${String(s%60).padStart(2,'0')}`
 
   return (
-    <div style={{ padding:'28px 32px' }}>
+    <div className="headsit-page headsit-live-page" style={{ padding:'28px 32px' }}>
       {/* Header */}
       <div style={{ display:'flex', justifyContent:'space-between', alignItems:'center', marginBottom:24 }}>
         <div>
@@ -110,6 +121,12 @@ export default function Live() {
           <Button onClick={() => setVue('historique')} variant={vue==='historique' ? 'primary' : 'default'}>Historique</Button>
         </div>
       </div>
+
+      {feedback && (
+        <div role="status" onClick={() => setFeedback('')} style={{ marginBottom:16, padding:'10px 12px', borderRadius:10, background:'#EAF6F0', color:'#167B5B', fontSize:12, cursor:'pointer' }}>
+          {feedback} <span style={{ float:'right' }}>×</span>
+        </div>
+      )}
 
       {vue === 'historique' ? (
         <div style={{ background:'var(--surface)', border:'1px solid var(--border)', borderRadius:'var(--radius)', overflow:'hidden' }}>
@@ -178,7 +195,7 @@ export default function Live() {
             <span style={{ width:8, height:8, borderRadius:'50%', background:'#E24B4A', display:'inline-block', animation:'pulse 1s infinite' }}></span>
             <span style={{ fontSize:13, fontWeight:600, color:'#991B1B' }}>LIVE EN COURS — {plateforme.toUpperCase()}</span>
             <span style={{ fontFamily:'monospace', fontSize:13, color:'#991B1B', marginLeft:'auto' }}>{fmtTimer(timer)}</span>
-            <Button variant="danger" onClick={terminer} size="sm">Terminer le live</Button>
+            <Button variant="danger" onClick={() => setEndDialog(true)} size="sm">Terminer le live</Button>
           </div>
 
           {/* Stats */}
@@ -315,6 +332,21 @@ export default function Live() {
                   </button>
                 </div>
               </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {endDialog && (
+        <div role="dialog" aria-modal="true" aria-labelledby="end-live-title" style={{ position:'fixed', inset:0, zIndex:1300, background:'rgba(12,20,15,.45)', display:'flex', alignItems:'center', justifyContent:'center', padding:14 }}>
+          <div style={{ width:420, maxWidth:'100%', background:'var(--surface)', border:'1px solid var(--border)', borderRadius:16, padding:22, boxShadow:'0 20px 60px rgba(0,0,0,.18)' }}>
+            <h2 id="end-live-title" style={{ fontSize:18, marginBottom:8 }}>Terminer ce live ?</h2>
+            <p style={{ color:'var(--muted)', fontSize:12, lineHeight:1.6, marginBottom:18 }}>
+              Le live sera fermé et les résultats actuels seront enregistrés dans l’historique.
+            </p>
+            <div style={{ display:'flex', justifyContent:'flex-end', gap:8 }}>
+              <Button onClick={() => setEndDialog(false)} disabled={ending}>Continuer le live</Button>
+              <Button variant="danger" onClick={terminer} disabled={ending}>{ending ? 'Clôture…' : 'Terminer'}</Button>
             </div>
           </div>
         </div>

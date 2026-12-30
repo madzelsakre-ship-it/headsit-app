@@ -30,6 +30,7 @@ function Modal({ produit, onClose, onSave, shopId }) {
   const defaultForm = { nom: '', prix: '', stock_total: '', stock_alerte: '5', categorie: '', photo: '' }
   const [form, setForm] = useState(produit || defaultForm)
   const [loading, setLoading] = useState(false)
+  const [modalError, setModalError] = useState('')
   const [isListening, setIsListening] = useState(false)
   const [voiceHint, setVoiceHint] = useState('Dites : “Poulet, 3000, 10”')
   const recognitionRef = useRef(null)
@@ -59,7 +60,7 @@ function Modal({ produit, onClose, onSave, shopId }) {
   const startVoice = () => {
     const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition
     if (!SpeechRecognition) {
-      alert('La dictée vocale n’est pas disponible dans ce navigateur.')
+      setModalError('La dictée vocale n’est pas disponible dans ce navigateur.')
       return
     }
 
@@ -123,7 +124,7 @@ function Modal({ produit, onClose, onSave, shopId }) {
         })
       }
       onSave()
-    } catch (err) { alert(err.response?.data?.message || 'Erreur') }
+    } catch (err) { setModalError(err.response?.data?.message || err.message || 'Impossible d’enregistrer le produit.') }
     finally { setLoading(false) }
   }
 
@@ -132,6 +133,7 @@ function Modal({ produit, onClose, onSave, shopId }) {
       <div style={{ background: 'var(--surface)', borderRadius: 16, padding: 24, width: 520, maxWidth: '95vw', maxHeight: '92vh', overflow: 'auto' }}>
         <h2 style={{ fontSize: 16, fontWeight: 600, marginBottom: 12 }}>{produit?.id ? 'Modifier' : 'Ajouter'} un produit</h2>
         <p style={{ fontSize: 12, color: 'var(--muted)', marginBottom: 16 }}>Saisie simple, vocale et visuelle pour un usage plus rapide.</p>
+        {modalError && <div role="alert" style={{ marginBottom:14, padding:'9px 10px', borderRadius:9, background:'#FFF0EE', color:'#A8443C', fontSize:12 }}>{modalError}</div>}
 
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 16 }}>
           <div style={{ background: 'var(--bg)', border: '1px solid var(--border)', borderRadius: 12, padding: 12 }}>
@@ -200,6 +202,8 @@ export default function Produits() {
   const [historiqueProduit, setHistoriqueProduit] = useState(null)
   const [mouvements, setMouvements] = useState([])
   const [feedback, setFeedback] = useState('')
+  const [deleteTarget, setDeleteTarget] = useState(null)
+  const [deleting, setDeleting] = useState(false)
 
   const load = async () => {
     if (!boutique?.id) {
@@ -245,20 +249,23 @@ export default function Produits() {
     }
   }
 
-  const supprimer = async (id) => {
-    if (!confirm('Supprimer ce produit ?')) return
+  const supprimer = async () => {
+    if (!deleteTarget) return
+    setDeleting(true)
     try {
-      await deleteShopProduct(boutique.id, id)
+      await deleteShopProduct(boutique.id, deleteTarget.id)
+      setDeleteTarget(null)
+      setFeedback(`${deleteTarget.nom} a été supprimé.`)
       await load()
     } catch (err) {
       setFeedback(err.message || 'Suppression impossible.')
-    }
+    } finally { setDeleting(false) }
   }
 
   const filtered = produits.filter(p => p.nom.toLowerCase().includes(search.toLowerCase()))
 
   return (
-    <div style={{ padding: '28px 32px' }}>
+    <div className="headsit-page headsit-products-page" style={{ padding: '28px 32px' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 24 }}>
         <div>
           <h1 style={{ fontSize: 20, fontWeight: 600 }}>Produits</h1>
@@ -337,7 +344,7 @@ export default function Produits() {
                       <div style={{ display: 'flex', gap: 8 }}>
                         <button aria-label={`Historique du stock ${p.nom}`} onClick={() => voirMouvements(p)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--muted)', padding: 4 }}><History size={15} /></button>
                         <button onClick={() => setModal(p)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--muted)', padding: 4 }}><Edit size={15} /></button>
-                        <button onClick={() => supprimer(p.id)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--danger)', padding: 4 }}><Trash2 size={15} /></button>
+                        <button onClick={() => setDeleteTarget(p)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--danger)', padding: 4 }}><Trash2 size={15} /></button>
                       </div>
                     </td>
                   </tr>
@@ -349,6 +356,20 @@ export default function Produits() {
         </div>
       )}
       {modal !== null && <Modal produit={modal} shopId={boutique?.id} onClose={() => setModal(null)} onSave={() => { setModal(null); load() }} />}
+      {deleteTarget && (
+        <div role="dialog" aria-modal="true" aria-labelledby="delete-product-title" style={{ position:'fixed', inset:0, zIndex:1300, background:'rgba(12,20,15,.45)', display:'flex', alignItems:'center', justifyContent:'center', padding:14 }}>
+          <div style={{ width:420, maxWidth:'100%', background:'var(--surface)', border:'1px solid var(--border)', borderRadius:16, padding:22, boxShadow:'0 20px 60px rgba(0,0,0,.18)' }}>
+            <h2 id="delete-product-title" style={{ fontSize:18, marginBottom:8 }}>Supprimer ce produit ?</h2>
+            <p style={{ color:'var(--muted)', fontSize:12, lineHeight:1.6, marginBottom:18 }}>
+              <strong>{deleteTarget.nom}</strong> sera retiré du catalogue actif de cette boutique.
+            </p>
+            <div style={{ display:'flex', justifyContent:'flex-end', gap:8 }}>
+              <Button onClick={() => setDeleteTarget(null)} disabled={deleting}>Annuler</Button>
+              <Button variant="danger" onClick={supprimer} disabled={deleting}>{deleting ? 'Suppression…' : 'Supprimer'}</Button>
+            </div>
+          </div>
+        </div>
+      )}
       {historiqueProduit && <div onClick={() => setHistoriqueProduit(null)} style={{ position:'fixed',inset:0,zIndex:1100,background:'rgba(10,20,15,.45)',display:'flex',justifyContent:'flex-end' }}>
         <aside onClick={event=>event.stopPropagation()} style={{ width:420,maxWidth:'92vw',height:'100%',overflow:'auto',background:'var(--surface)',padding:22,boxShadow:'-12px 0 40px rgba(0,0,0,.12)' }}>
           <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:4}}><h2 style={{fontSize:17}}>Mouvements de stock</h2><button onClick={()=>setHistoriqueProduit(null)} style={{border:0,background:'transparent',fontSize:22,color:'var(--muted)'}}>×</button></div>

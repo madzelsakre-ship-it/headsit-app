@@ -34,6 +34,8 @@ export default function Commandes() {
   const [quantite, setQuantite] = useState(1)
   const [lignes, setLignes] = useState([])
   const [feedback, setFeedback] = useState('')
+  const [paymentOrder, setPaymentOrder] = useState(null)
+  const [paymentProvider, setPaymentProvider] = useState('WAVE')
 
   const load = async (status = filtre) => {
     setLoading(true)
@@ -185,24 +187,25 @@ export default function Commandes() {
 
   const initierPaiement = async (order) => {
     if (!boutique?.id) return
-    const providerName = window.prompt('Fournisseur Mobile Money : wave, orange ou mtn', 'wave')
-    if (!providerName) return
-    const provider = providerName.trim().toLowerCase() === 'orange' ? 'ORANGE_MONEY'
-      : providerName.trim().toLowerCase() === 'mtn' ? 'MTN'
-        : 'WAVE'
+    setPaymentOrder(order)
+  }
+
+  const confirmerPaiement = async () => {
+    if (!boutique?.id || !paymentOrder) return
     try {
       setFeedback('Initialisation du paiement…')
       const origin = window.location.origin
       const payment = await initiateMobileMoneyPayment({
         shopId: boutique.id,
-        orderId: order.id,
-        provider,
+        orderId: paymentOrder.id,
+        provider: paymentProvider,
         idempotencyKey: crypto.randomUUID(),
         notifyUrl: `${origin}/functions/v1/payment-webhook`,
         returnUrl: `${origin}/commandes?paiement=success`,
-        successUrl: `${origin}/commandes?paiement=success&cmd=${order.id}`,
+        successUrl: `${origin}/commandes?paiement=success&cmd=${paymentOrder.id}`,
         errorUrl: `${origin}/commandes?paiement=echec`,
       })
+      setPaymentOrder(null)
       if (payment?.checkout_url) window.location.assign(payment.checkout_url)
       else setFeedback('Lien de paiement indisponible.')
     } catch (err) {
@@ -242,7 +245,7 @@ export default function Commandes() {
   }
 
   return (
-    <div style={{padding:'28px 32px'}}>
+    <div className="headsit-page headsit-orders-page" style={{padding:'28px 32px'}}>
       <header style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:14,marginBottom:20}}>
         <div><h1 style={{fontSize:22,fontWeight:700}}>Commandes</h1><p style={{color:'var(--muted)',fontSize:12,marginTop:3}}>{commandes.length} commandes{filtre?' dans cette vue':''}</p></div>
         <Button variant="primary" onClick={openNewOrder}><Plus size={15}/> Nouvelle commande</Button>
@@ -273,6 +276,29 @@ export default function Commandes() {
           </tr>)}{commandes.length===0&&<tr><td colSpan={7} style={{padding:28,textAlign:'center',color:'var(--muted)'}}>Aucune commande dans cette vue</td></tr>}</tbody>
         </table>}
       </div>
+
+      {paymentOrder && (
+        <div role="dialog" aria-modal="true" aria-labelledby="payment-title" style={{ position:'fixed', inset:0, zIndex:1300, background:'rgba(12,20,15,.45)', display:'flex', alignItems:'center', justifyContent:'center', padding:14 }}>
+          <div style={{ width:420, maxWidth:'100%', background:'var(--surface)', border:'1px solid var(--border)', borderRadius:16, padding:22, boxShadow:'0 20px 60px rgba(0,0,0,.18)' }}>
+            <h2 id="payment-title" style={{ fontSize:18, marginBottom:6 }}>Payer cette commande</h2>
+            <p style={{ color:'var(--muted)', fontSize:12, marginBottom:16 }}>
+              #{String(paymentOrder.id).slice(-6).toUpperCase()} · {fmt(paymentOrder.total)}
+            </p>
+            <label>Fournisseur Mobile Money</label>
+            <div style={{ display:'grid', gridTemplateColumns:'repeat(3,1fr)', gap:8, marginTop:8, marginBottom:18 }}>
+              {[['WAVE','Wave'],['ORANGE_MONEY','Orange'],['MTN','MTN']].map(([value,label]) => (
+                <button key={value} type="button" onClick={() => setPaymentProvider(value)} style={{ minHeight:58, border:'1px solid', borderColor:paymentProvider===value?'var(--accent)':'var(--border)', borderRadius:10, background:paymentProvider===value?'var(--accent-light)':'var(--surface)', color:paymentProvider===value?'var(--accent-dark)':'var(--text)', fontSize:12, fontWeight:700 }}>
+                  {label}
+                </button>
+              ))}
+            </div>
+            <div style={{ display:'flex', justifyContent:'flex-end', gap:8 }}>
+              <Button onClick={() => setPaymentOrder(null)}>Annuler</Button>
+              <Button variant="primary" onClick={confirmerPaiement}>Continuer le paiement</Button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {modal&&<div style={{position:'fixed',inset:0,zIndex:1200,background:'rgba(12,20,15,.45)',display:'flex',alignItems:'center',justifyContent:'center',padding:14}}>
         <form onSubmit={createOrder} style={{width:560,maxWidth:'100%',maxHeight:'94vh',overflowY:'auto',background:'var(--surface)',borderRadius:16,padding:22,border:'1px solid var(--border)',boxShadow:'0 20px 60px rgba(0,0,0,.18)'}}>

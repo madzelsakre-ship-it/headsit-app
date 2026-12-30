@@ -46,7 +46,7 @@ export default function Parametres() {
   }
 
   return (
-    <div style={{ padding:'28px 32px', maxWidth:760 }}>
+    <div className="headsit-page headsit-settings-page" style={{ padding:'28px 32px', maxWidth:760 }}>
       <header style={{ marginBottom:24 }}>
         <h1 style={{ fontSize:22, fontWeight:700 }}>Paramètres</h1>
         <p style={{ color:'var(--muted)', fontSize:13, marginTop:4 }}>Gérez votre profil et votre boutique.</p>

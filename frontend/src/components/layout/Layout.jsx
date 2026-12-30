@@ -14,6 +14,8 @@ const nav = [
 export default function Layout() {
   const { boutique, boutiques, switchShop, logout } = useAuth()
   const [offlineStatus, setOfflineStatus] = useState({ status: navigator.onLine ? 'synced' : 'offline', pending: 0 })
+  const [installPrompt, setInstallPrompt] = useState(null)
+  const [installed, setInstalled] = useState(false)
   useEffect(() => {
     const updateConnection = () => setOfflineStatus((current) => ({
       ...current,
@@ -23,19 +25,37 @@ export default function Layout() {
     window.addEventListener('online', updateConnection)
     window.addEventListener('offline', updateConnection)
     window.addEventListener('headsit-offline-sync', updateSync)
+    const handleInstallPrompt = (event) => {
+      event.preventDefault()
+      setInstallPrompt(event)
+    }
+    const handleInstalled = () => {
+      setInstalled(true)
+      setInstallPrompt(null)
+    }
+    window.addEventListener('beforeinstallprompt', handleInstallPrompt)
+    window.addEventListener('appinstalled', handleInstalled)
     if (navigator.onLine) syncOfflineMutations().catch(() => {})
     return () => {
       window.removeEventListener('online', updateConnection)
       window.removeEventListener('offline', updateConnection)
       window.removeEventListener('headsit-offline-sync', updateSync)
+      window.removeEventListener('beforeinstallprompt', handleInstallPrompt)
+      window.removeEventListener('appinstalled', handleInstalled)
     }
   }, [])
+  const installApp = async () => {
+    if (!installPrompt) return
+    installPrompt.prompt()
+    await installPrompt.userChoice
+    setInstallPrompt(null)
+  }
   return (
     <div style={{ display:'flex', minHeight:'100vh' }}>
       <aside className="headsit-sidebar" style={{ width:220, background:'var(--surface)', borderRight:'1px solid var(--border)', display:'flex', flexDirection:'column', padding:'20px 0', position:'fixed', top:0, left:0, bottom:0, zIndex:100 }}>
         <div className="headsit-brand" style={{ padding:'0 20px 20px', borderBottom:'1px solid var(--border)', marginBottom:12 }}>
           <div style={{ display:'flex', alignItems:'center', gap:10 }}>
-            <div style={{ width:36, height:36, borderRadius:8, background:'var(--accent)', display:'flex', alignItems:'center', justifyContent:'center', color:'#fff', fontWeight:600, fontSize:16 }}>H</div>
+            <div style={{ width:38, height:38, borderRadius:12, background:'linear-gradient(135deg,#65A99C,#2F7D6D)', boxShadow:'0 8px 18px rgba(63,138,130,.22)', display:'flex', alignItems:'center', justifyContent:'center', color:'#fff', fontWeight:800, fontSize:16 }}>H</div>
             <div>
               <div style={{ fontWeight:600, fontSize:14 }}>Headsit</div>
               {boutiques?.length > 1 ? (
@@ -61,6 +81,11 @@ export default function Layout() {
                 ? `${offlineStatus.pending} modification(s) en attente`
                 : 'Synchronisé'}
           </div>
+          {installPrompt && (
+            <button type="button" onClick={installApp} style={{ width:'100%', marginTop:10, padding:'8px 10px', border:'1px solid rgba(106,166,160,.24)', borderRadius:9, background:'var(--accent-light)', color:'var(--accent-dark)', fontSize:11, fontWeight:700 }}>
+              Installer l’application
+            </button>
+          )}
         </div>
         <nav style={{ flex:1, padding:'0 10px' }}>
           {nav.map(({ to, icon: Icon, label }) => (

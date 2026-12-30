@@ -35,3 +35,7 @@ jobs:
         run: |
           supabase db lint --local
           supabase db test --local
+      - name: Run multitenant RLS tests
+        run: |
+          supabase db reset
+          supabase test db supabase/tests/rls_multi_tenant.sql

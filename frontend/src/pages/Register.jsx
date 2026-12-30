@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useNavigate, Link } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import AuthLayout from '../components/AuthLayout' // Supposons que vous créez ce composant
+import { supabase } from '../services/supabase'
 
 function RegisterField({ label, name, type = 'text', placeholder, value, onChange }) {
   return (
@@ -61,8 +62,18 @@ export default function Register() {
     setLoading(true)
     setError('')
     setSuccess('')
+    if (!supabase) {
+      setError('La configuration Supabase est manquante. Renseignez les variables VITE_SUPABASE_URL et VITE_SUPABASE_ANON_KEY.')
+      setLoading(false)
+      return
+    }
     try {
-      const result = await register(form)
+      const result = await register({
+        ...form,
+        nom: form.nom.trim(),
+        email: form.email.trim().toLowerCase(),
+        nom_boutique: form.nom_boutique.trim(),
+      })
       if (result?.requires_email_confirmation) {
         setSuccess('Compte créé. Confirmez votre adresse email avant de vous connecter.')
         return

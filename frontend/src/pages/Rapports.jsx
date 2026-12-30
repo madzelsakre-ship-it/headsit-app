@@ -17,10 +17,17 @@ export default function Rapports() {
   const [fin, setFin] = useState(() => new Date().toISOString().split('T')[0])
   const [loading, setLoading] = useState(true)
   const [exporting, setExporting] = useState(null)
+  const [error, setError] = useState('')
 
-  useEffect(() => { charger() }, [])
+  useEffect(() => { charger() }, [boutique?.id])
 
   const charger = () => {
+    setError('')
+    if (debut && fin && debut > fin) {
+      setError('La date de début doit précéder la date de fin.')
+      setLoading(false)
+      return
+    }
     setLoading(true)
     if (!boutique?.id) {
       setData(null)
@@ -57,7 +64,7 @@ export default function Rapports() {
         commandes: Array.from(statusMap.entries()).map(([statut, count]) => ({ statut, count })),
         alertes_stock: (stockResult.data || []).filter((row) => Number(row.quantity) <= Number(row.low_stock_threshold)).length,
       })
-    }).catch((err) => alert(err.message || 'Erreur de chargement'))
+    }).catch((err) => setError(err.message || 'Erreur de chargement'))
       .finally(() => setLoading(false))
   }
 
@@ -91,7 +98,7 @@ export default function Rapports() {
       a.download = `headsit-rapport-${debut}-${fin}.${format === 'excel' ? 'xlsx' : 'pdf'}`
       a.click()
       URL.revokeObjectURL(a.href)
-    } catch (err) { alert('Erreur export') }
+    } catch (err) { setError(err.message || 'Erreur lors de l’export.') }
     finally { setExporting(null) }
   }
 
@@ -106,7 +113,7 @@ export default function Rapports() {
   const statusLabel = { en_attente:'En attente', confirmee:'Confirmée', livree:'Livrée', annulee:'Annulée' }
 
   return (
-    <div style={{ padding:'28px 32px' }}>
+    <div className="headsit-page headsit-reports-page" style={{ padding:'28px 32px' }}>
       {/* Header */}
       <div style={{ display:'flex', justifyContent:'space-between', alignItems:'flex-start', marginBottom:24 }}>
         <div>
@@ -133,6 +140,12 @@ export default function Rapports() {
           </button>
         </div>
       </div>
+
+      {error && (
+        <div role="alert" style={{ marginBottom:16, padding:'10px 12px', borderRadius:9, background:'#FFF0EE', color:'#A8443C', fontSize:12 }}>
+          {error}
+        </div>
+      )}
 
       {/* KPIs */}
       <div style={{ display:'grid', gridTemplateColumns:'repeat(4,1fr)', gap:12, marginBottom:20 }}>

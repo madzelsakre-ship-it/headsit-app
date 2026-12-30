@@ -22,10 +22,26 @@ export function AuthProvider({ children }) {
       return
     }
 
-    const { data: shops, error } = await supabase.rpc('list_my_shops')
+    let { data: shops, error } = await supabase.rpc('list_my_shops')
     if (error) throw error
 
-    const accessibleShops = shops || []
+    let accessibleShops = shops || []
+    if (accessibleShops.length === 0) {
+      const shopName = String(authUser.user_metadata?.shop_name || '').trim()
+      if (shopName) {
+        const { data: shopId, error: shopError } = await supabase.rpc(
+          'create_shop_for_current_user',
+          { p_name: shopName },
+        )
+        if (shopError) throw shopError
+        if (shopId) {
+          await supabase.rpc('switch_preferred_shop', { p_shop_id: shopId })
+          const refreshed = await supabase.rpc('list_my_shops')
+          if (refreshed.error) throw refreshed.error
+          accessibleShops = refreshed.data || []
+        }
+      }
+    }
     setBoutiques(accessibleShops)
 
     const { data: profile } = await supabase
