@@ -46,7 +46,7 @@ export function AuthProvider({ children }) {
 
     const { data: profile } = await supabase
       .from('profiles')
-      .select('display_name,preferred_shop_id')
+      .select('display_name,preferred_shop_id,desired_monthly_profit,average_profit_per_product')
       .eq('id', authUser.id)
       .maybeSingle()
 
@@ -59,13 +59,15 @@ export function AuthProvider({ children }) {
       email: authUser.email,
       nom: displayName,
       display_name: displayName,
+      desired_monthly_profit: Number(profile?.desired_monthly_profit || 0),
+      average_profit_per_product: Number(profile?.average_profit_per_product || 0),
     })
 
     const selected = accessibleShops.find((shop) => shop.shop_id === profile?.preferred_shop_id)
       || accessibleShops[0]
       || null
 
-    setBoutique(selected ? { id: selected.shop_id, nom: selected.name, role: selected.role } : null)
+    setBoutique(selected ? { id: selected.shop_id, nom: selected.name, role: selected.role, kind: selected.kind } : null)
   }
 
   useEffect(() => {
@@ -134,6 +136,9 @@ export function AuthProvider({ children }) {
         data: {
           display_name: payload.nom.trim(),
           shop_name: payload.nom_boutique.trim(),
+          business_type: payload.business_type || 'SHOP',
+          desired_monthly_profit: Number(payload.desired_monthly_profit || 0),
+          average_profit_per_product: Number(payload.average_profit_per_product || 0),
         },
       },
     })
@@ -162,6 +167,17 @@ export function AuthProvider({ children }) {
         { p_name: payload.nom_boutique.trim() },
       )
       if (shopError) throw shopError
+      await supabase
+        .from('businesses')
+        .update({ kind: payload.business_type || 'SHOP' })
+        .eq('id', shopId)
+      await supabase
+        .from('profiles')
+        .update({
+          desired_monthly_profit: Number(payload.desired_monthly_profit || 0),
+          average_profit_per_product: Number(payload.average_profit_per_product || 0),
+        })
+        .eq('id', loginData.user.id)
       await supabase.rpc('switch_preferred_shop', { p_shop_id: shopId })
       await loadShops(loginData.user)
       return { ...loginData, shop_id: shopId }
@@ -172,6 +188,17 @@ export function AuthProvider({ children }) {
       { p_name: payload.nom_boutique.trim() },
     )
     if (shopError) throw shopError
+    await supabase
+      .from('businesses')
+      .update({ kind: payload.business_type || 'SHOP' })
+      .eq('id', shopId)
+    await supabase
+      .from('profiles')
+      .update({
+        desired_monthly_profit: Number(payload.desired_monthly_profit || 0),
+        average_profit_per_product: Number(payload.average_profit_per_product || 0),
+      })
+      .eq('id', data.user.id)
     await supabase.rpc('switch_preferred_shop', { p_shop_id: shopId })
     await loadShops(data.user)
     return { ...data, shop_id: shopId }
@@ -182,19 +209,29 @@ export function AuthProvider({ children }) {
     if (!selected) throw new Error('Boutique inaccessible')
     const { error } = await supabase.rpc('switch_preferred_shop', { p_shop_id: shopId })
     if (error) throw error
-    setBoutique({ id: selected.shop_id, nom: selected.name, role: selected.role })
+    setBoutique({ id: selected.shop_id, nom: selected.name, role: selected.role, kind: selected.kind })
   }
-  const updateProfile = async (displayName) => {
+  const updateProfile = async (displayName, options = {}) => {
     requireSupabase()
     if (!user?.id) throw new Error('Compte non disponible')
     const name = displayName.trim()
     if (!name) throw new Error('Nom complet requis')
     const { error } = await supabase
       .from('profiles')
-      .update({ display_name: name })
+      .update({
+        display_name: name,
+        desired_monthly_profit: Number(options.desired_monthly_profit || 0),
+        average_profit_per_product: Number(options.average_profit_per_product || 0),
+      })
       .eq('id', user.id)
     if (error) throw error
-    setUser((current) => current ? { ...current, nom: name, display_name: name } : current)
+    setUser((current) => current ? {
+      ...current,
+      nom: name,
+      display_name: name,
+      desired_monthly_profit: Number(options.desired_monthly_profit || 0),
+      average_profit_per_product: Number(options.average_profit_per_product || 0),
+    } : current)
   }
   const updateShopName = async (shopName) => {
     requireSupabase()
@@ -211,6 +248,20 @@ export function AuthProvider({ children }) {
       shop.shop_id === boutique.id ? { ...shop, name } : shop,
     ))
   }
+  const updateShopKind = async (kind) => {
+    requireSupabase()
+    if (!boutique?.id) throw new Error('Boutique non disponible')
+    if (!['SHOP','SUPPLIER','RESELLER'].includes(kind)) throw new Error('Type d’activité invalide')
+    const { error } = await supabase
+      .from('businesses')
+      .update({ kind })
+      .eq('id', boutique.id)
+    if (error) throw error
+    setBoutique((current) => current ? { ...current, kind } : current)
+    setBoutiques((current) => current.map((shop) =>
+      shop.shop_id === boutique.id ? { ...shop, kind } : shop,
+    ))
+  }
   const logout = async () => {
     requireSupabase()
     const { error } = await supabase.auth.signOut()
@@ -219,5 +270,5 @@ export function AuthProvider({ children }) {
     setBoutique(null)
     setBoutiques([])
   }
-  return <AuthContext.Provider value={{ user, boutique, boutiques, switchShop, updateProfile, updateShopName, login, register, logout, loading }}>{children}</AuthContext.Provider>
+  return <AuthContext.Provider value={{ user, boutique, boutiques, switchShop, updateProfile, updateShopName, updateShopKind, login, register, logout, loading }}>{children}</AuthContext.Provider>
 }
