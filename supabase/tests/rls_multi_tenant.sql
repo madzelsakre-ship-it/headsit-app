@@ -1,6 +1,6 @@
 begin;
 
-select plan(12);
+select plan(10);
 
 insert into auth.users (
   instance_id,
@@ -52,6 +52,7 @@ select is(count(*)::integer, 1, 'User A reads its live session')
 from public.live_sessions
 where shop_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
 
+reset role;
 insert into public.orders (
   id,
   business_id,
@@ -72,32 +73,33 @@ select
 from public.live_sessions
 where shop_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'
 limit 1;
+set local role authenticated;
 
 select set_config('request.jwt.claim.sub', '22222222-2222-2222-2222-222222222222', true);
 select is(count(*)::integer, 0, 'User B cannot read shop A orders')
 from public.orders
 where shop_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
 
-insert into public.orders (
-  business_id,
-  shop_id,
-  live_session_id,
-  customer_name,
-  created_by,
-  request_key
-)
-values (
-  'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
-  'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
-  null,
-  'Forbidden by RLS',
-  '22222222-2222-2222-2222-222222222222',
-  'eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee'
+select throws_ok(
+  $$insert into public.orders (
+    business_id,
+    shop_id,
+    live_session_id,
+    customer_name,
+    created_by,
+    request_key
+  ) values (
+    'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
+    'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
+    null,
+    'Forbidden by RLS',
+    '22222222-2222-2222-2222-222222222222',
+    'eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee'
+  )$$,
+  '42501',
+  'new row violates row-level security policy for table "orders"',
+  'User B cannot create orders in shop A'
 );
-
-select is(count(*)::integer, 0, 'User B cannot create orders in shop A')
-from public.orders
-where customer_name = 'Forbidden by RLS';
 
 select set_config('request.jwt.claim.sub', '11111111-1111-1111-1111-111111111111', true);
 select is(count(*)::integer, 1, 'User A can read its order')

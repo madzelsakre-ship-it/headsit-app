@@ -8,17 +8,10 @@ import { getOpenLiveSession, initiateMobileMoneyPayment, queueHeadsitNotificatio
 
 const fmt = (n) => Number(n || 0).toLocaleString('fr-FR') + ' F'
 const statusColor = { en_attente:'amber', en_attente_dm:'amber', confirmee:'blue', payee:'blue', en_cours_livraison:'blue', livree:'green', annulee:'coral' }
-const statusLabel = { en_attente:'En attente', en_attente_dm:'À confirmer', confirmee:'Confirmée', payee:'Payée', en_cours_livraison:'En livraison', livree:'Livrée', annulee:'Annulée' }
+const statusLabel = { en_attente:'En attente', payee:'Payée', livree:'Livrée', annulee:'Annulée' }
 const statusList = Object.keys(statusLabel)
-const nextStatuses = {
-  en_attente:['confirmee','payee','annulee'],
-  en_attente_dm:['confirmee','payee','annulee'],
-  confirmee:['en_cours_livraison','livree','annulee'],
-  payee:['livree','annulee'],
-  en_cours_livraison:['livree','annulee'],
-  livree:[],
-  annulee:[],
-}
+const statusToDatabase = { en_attente:'EN_ATTENTE', payee:'PAYEE', livree:'LIVREE', annulee:'ANNULEE' }
+const nextStatuses = { en_attente:['payee','annulee'], payee:['livree','annulee'], livree:[], annulee:[] }
 
 export default function Commandes() {
   const { boutique } = useAuth()
@@ -50,13 +43,7 @@ export default function Commandes() {
         .eq('shop_id', boutique.id)
         .order('created_at', { ascending: false })
       if (status) {
-        const statusMap = {
-          en_attente: 'EN_ATTENTE',
-          payee: 'PAYEE',
-          livree: 'LIVREE',
-          annulee: 'ANNULEE',
-        }
-        if (statusMap[status]) query = query.eq('status', statusMap[status])
+        if (statusToDatabase[status]) query = query.eq('status', statusToDatabase[status])
       }
       const { data, error } = await query
       if (error) throw error
@@ -133,13 +120,9 @@ export default function Commandes() {
     setSaving(true)
     try {
       const liveSession = await getOpenLiveSession(boutique.id)
-      if (!liveSession) {
-        setFeedback('Ouvrez une session Live TikTok avant de créer une commande.')
-        return
-      }
-      const { error } = await supabase.rpc('create_live_order', {
+      const rpcName = liveSession ? 'create_live_order' : 'create_order'
+      const rpcArgs = {
         p_business_id: boutique.id,
-        p_live_session_id: liveSession.id,
         p_customer_name: client.nom.trim(),
         p_customer_phone: client.telephone || null,
         p_delivery_address: client.adresse || null,
@@ -149,7 +132,9 @@ export default function Commandes() {
           quantity: Number(line.quantite),
         })),
         p_request_key: requestKey,
-      })
+        ...(liveSession ? { p_live_session_id: liveSession.id } : {}),
+      }
+      const { error } = await supabase.rpc(rpcName, rpcArgs)
       if (error) throw error
       setClient({nom:'',telephone:'',zone:'',adresse:''})
       setRequestKey('')
@@ -166,12 +151,8 @@ export default function Commandes() {
 
   const changerStatut = async (order, statut) => {
     try {
-      const statusMap = {
-        en_attente: 'EN_ATTENTE',
-        payee: 'PAYEE',
-        livree: 'LIVREE',
-        annulee: 'ANNULEE',
-      }
+      const statusMap = statusToDatabase
+
       const { error } = await supabase.rpc('change_order_status', {
         p_order_id: order.id,
         p_new_status: statusMap[statut],
